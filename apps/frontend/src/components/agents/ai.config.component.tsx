@@ -56,13 +56,13 @@ export const PRESETS: Preset[] = [
     id: 'gemini',
     name: 'Google Gemini',
     category: 'cloud',
-    model: 'gemini-2.0-flash-lite',
+    model: 'gemini-3.1-flash-lite',
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
     authStrategy: 'bearer_token',
     placeholderKey: 'AIzaSy...',
     docUrl: 'https://aistudio.google.com/app/apikey',
-    description: 'Gemini 2.0 Flash / Pro qua OpenAI-compatible endpoint',
-    quickModels: ['gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'],
+    description: 'Gemini 3.1 Flash-Lite / 2.5 Flash qua OpenAI-compatible endpoint',
+    quickModels: ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.0-flash'],
   },
   {
     id: 'mistral',
@@ -1087,7 +1087,7 @@ export const AiAssistantSettingsCard: FC = () => {
 
   useEffect(() => {
     if (config) {
-      setModel(config.model || 'gemini-2.0-flash-lite');
+      setModel(config.model || 'gemini-3.1-flash-lite');
       setBaseUrl(config.baseUrl || '');
       setAuthStrategy((config.authStrategy as any) || 'bearer_token');
       setApiKey('');
@@ -1096,7 +1096,8 @@ export const AiAssistantSettingsCard: FC = () => {
       const matched = PRESETS.find(
         (p) =>
           (p.baseUrl && config.baseUrl && config.baseUrl.includes(p.baseUrl)) ||
-          p.model === config.model
+          p.model === config.model ||
+          (config.model && config.model.includes('gemini') && p.id === 'gemini')
       );
       if (matched) {
         setActivePreset(matched.id);
@@ -1146,7 +1147,7 @@ export const AiAssistantSettingsCard: FC = () => {
         baseUrl?: string;
         authStrategy?: string;
       } = {
-        model: model.trim() || 'gemini-2.0-flash-lite',
+        model: model.trim() || 'gemini-3.1-flash-lite',
         baseUrl: baseUrl.trim() || '',
         authStrategy,
       };
@@ -1167,12 +1168,9 @@ export const AiAssistantSettingsCard: FC = () => {
       await mutate();
       setApiKey('');
       toaster.show(
-        t('ai_saved_success', 'Đã lưu và kích hoạt trợ lý AI thành công! Đang làm mới...'),
+        t('ai_saved_success', 'Đã lưu và kích hoạt trợ lý AI thành công!'),
         'success'
       );
-      setTimeout(() => {
-        window.location.reload();
-      }, 1000);
     } catch (err: any) {
       toaster.show(
         err?.message || t('ai_save_failed', 'Lỗi khi lưu cấu hình AI'),
