@@ -22,15 +22,58 @@ const tools = !process.env.TAVILY_API_KEY
   : [new TavilySearch({ maxResults: 3 })];
 const toolNode = new ToolNode(tools);
 
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-4.1',
-  temperature: 0.7,
+const getChatModel = () => {
+  const apiKey = (
+    process.env.AI_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    'sk-proj-'
+  ).trim();
+  const baseURL = (
+    process.env.AI_BASE_URL ||
+    process.env.OPENAI_BASE_URL ||
+    ''
+  ).trim();
+  const modelName = (
+    process.env.AI_MODEL ||
+    process.env.OPENAI_MODEL ||
+    'gpt-4.1'
+  ).trim();
+
+  return new ChatOpenAI({
+    apiKey: apiKey || 'sk-proj-',
+    model: modelName,
+    temperature: 0.7,
+    ...(baseURL ? { configuration: { baseURL } } : {}),
+  });
+};
+
+const model: ChatOpenAI = new Proxy({} as ChatOpenAI, {
+  get(target, prop, receiver) {
+    const client = getChatModel();
+    const value = (client as any)[prop];
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
 });
 
-const dalle = new DallEAPIWrapper({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'chatgpt-image-latest',
+const getDalleModel = () => {
+  const apiKey = (
+    process.env.AI_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    'sk-proj-'
+  ).trim();
+
+  return new DallEAPIWrapper({
+    apiKey: apiKey || 'sk-proj-',
+    model: 'chatgpt-image-latest',
+  });
+};
+
+const dalle: DallEAPIWrapper = new Proxy({} as DallEAPIWrapper, {
+  get(target, prop, receiver) {
+    const client = getDalleModel();
+    const value = (client as any)[prop];
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
 });
 
 interface WorkflowChannelsState {

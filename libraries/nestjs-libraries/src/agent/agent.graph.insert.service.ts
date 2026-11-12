@@ -8,10 +8,37 @@ import { z } from 'zod';
 import { agentTopics } from '@gitroom/nestjs-libraries/agent/agent.topics';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 
-const model = new ChatOpenAI({
-  apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-  model: 'gpt-4o-2024-08-06',
-  temperature: 0,
+const getChatModel = () => {
+  const apiKey = (
+    process.env.AI_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    'sk-proj-'
+  ).trim();
+  const baseURL = (
+    process.env.AI_BASE_URL ||
+    process.env.OPENAI_BASE_URL ||
+    ''
+  ).trim();
+  const modelName = (
+    process.env.AI_MODEL ||
+    process.env.OPENAI_MODEL ||
+    'gpt-4o-2024-08-06'
+  ).trim();
+
+  return new ChatOpenAI({
+    apiKey: apiKey || 'sk-proj-',
+    model: modelName,
+    temperature: 0,
+    ...(baseURL ? { configuration: { baseURL } } : {}),
+  });
+};
+
+const model: ChatOpenAI = new Proxy({} as ChatOpenAI, {
+  get(target, prop, receiver) {
+    const client = getChatModel();
+    const value = (client as any)[prop];
+    return typeof value === 'function' ? value.bind(client) : value;
+  },
 });
 
 interface WorkflowChannelsState {

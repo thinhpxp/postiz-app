@@ -46,12 +46,51 @@ const copilotCors = () => ({
   credentials: !process.env.NOT_SECURED,
 });
 
+const getAiEnvConfig = () => {
+  const apiKey = (process.env.AI_API_KEY || process.env.OPENAI_API_KEY || '').trim();
+  const model = (process.env.AI_MODEL || process.env.OPENAI_MODEL || 'gpt-4.1').trim();
+  const baseUrl = (process.env.AI_BASE_URL || process.env.OPENAI_BASE_URL || '').trim();
+  const authStrategy = (
+    process.env.AI_AUTH_STRATEGY ||
+    process.env.OPENAI_AUTH_STRATEGY ||
+    'bearer_token'
+  ).trim();
+
+  // If authStrategy is no_auth or baseUrl is local, it might not require apiKey
+  const isLocalOrNoAuth =
+    authStrategy === 'no_auth' ||
+    (baseUrl &&
+      (baseUrl.includes('localhost') ||
+        baseUrl.includes('127.0.0.1') ||
+        baseUrl.includes('11434') ||
+        baseUrl.includes('1234') ||
+        baseUrl.includes('8000') ||
+        baseUrl.includes('8080')));
+
+  const isConfigured = !!apiKey || isLocalOrNoAuth;
+
+  return {
+    apiKey,
+    model,
+    baseUrl,
+    authStrategy,
+    isLocalOrNoAuth,
+    isConfigured,
+  };
+};
+
 const getOpenAIClient = () => {
+  const { apiKey, baseUrl, authStrategy } = getAiEnvConfig();
+  const defaultHeaders: Record<string, string> = {};
+
+  if (authStrategy === 'api_key_header' && apiKey) {
+    defaultHeaders['api-key'] = apiKey;
+  }
+
   return new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY || 'sk-placeholder',
-    ...(process.env.OPENAI_BASE_URL
-      ? { baseURL: process.env.OPENAI_BASE_URL }
-      : {}),
+    apiKey: apiKey || (authStrategy === 'no_auth' ? 'none' : 'sk-placeholder'),
+    ...(baseUrl ? { baseURL: baseUrl } : {}),
+    ...(Object.keys(defaultHeaders).length > 0 ? { defaultHeaders } : {}),
   });
 };
 
@@ -68,12 +107,11 @@ export class CopilotController {
     @GetUserFromRequest() user: User,
     @GetOrgFromRequest() organization: Organization
   ) {
-    const rawKey = process.env.OPENAI_API_KEY || '';
-    const hasKey = !!rawKey.trim();
+    const aiConfig = getAiEnvConfig();
     let maskedKey = '';
-    if (hasKey) {
-      if (rawKey.length > 8) {
-        maskedKey = `${rawKey.slice(0, 4)}••••••••${rawKey.slice(-4)}`;
+    if (aiConfig.apiKey) {
+      if (aiConfig.apiKey.length > 8) {
+        maskedKey = `${aiConfig.apiKey.slice(0, 4)}••••••••${aiConfig.apiKey.slice(-4)}`;
       } else {
         maskedKey = '••••••••';
       }
@@ -85,10 +123,11 @@ export class CopilotController {
       (organization as any)?.users?.[0]?.role === 'ADMIN';
 
     return {
-      isConfigured: hasKey,
+      isConfigured: aiConfig.isConfigured,
       maskedKey,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1',
-      baseUrl: process.env.OPENAI_BASE_URL || '',
+      model: aiConfig.model,
+      baseUrl: aiConfig.baseUrl,
+      authStrategy: aiConfig.authStrategy,
       isAdmin,
     };
   }
@@ -97,7 +136,13 @@ export class CopilotController {
   async saveAiConfig(
     @GetUserFromRequest() user: User,
     @GetOrgFromRequest() organization: Organization,
-    @Body() body: { apiKey?: string; model?: string; baseUrl?: string }
+    @Body()
+    body: {
+      apiKey?: string;
+      model?: string;
+      baseUrl?: string;
+      authStrategy?: string;
+    }
   ) {
     const isAdmin =
       !!user?.isSuperAdmin ||
@@ -114,32 +159,44 @@ export class CopilotController {
     const updatePayload: Record<string, string> = {};
     if (body.apiKey !== undefined && !body.apiKey.includes('••••')) {
       updatePayload.OPENAI_API_KEY = body.apiKey;
+      process.env.OPENAI_API_KEY = body.apiKey;
+      process.env.AI_API_KEY = body.apiKey;
     }
     if (body.model !== undefined) {
       updatePayload.OPENAI_MODEL = body.model;
+      process.env.OPENAI_MODEL = body.model;
+      process.env.AI_MODEL = body.model;
     }
     if (body.baseUrl !== undefined) {
       updatePayload.OPENAI_BASE_URL = body.baseUrl;
+      process.env.OPENAI_BASE_URL = body.baseUrl;
+      process.env.AI_BASE_URL = body.baseUrl;
+    }
+    if (body.authStrategy !== undefined) {
+      updatePayload.OPENAI_AUTH_STRATEGY = body.authStrategy;
+      process.env.OPENAI_AUTH_STRATEGY = body.authStrategy;
+      process.env.AI_AUTH_STRATEGY = body.authStrategy;
     }
 
     await this._platformConfigService.savePlatformConfig('openai', updatePayload);
     MastraService.clearCache();
 
-    const rawKey = process.env.OPENAI_API_KEY || '';
+    const aiConfig = getAiEnvConfig();
     let maskedKey = '';
-    if (rawKey.trim()) {
+    if (aiConfig.apiKey) {
       maskedKey =
-        rawKey.length > 8
-          ? `${rawKey.slice(0, 4)}••••••••${rawKey.slice(-4)}`
+        aiConfig.apiKey.length > 8
+          ? `${aiConfig.apiKey.slice(0, 4)}••••••••${aiConfig.apiKey.slice(-4)}`
           : '••••••••';
     }
 
     return {
       success: true,
-      isConfigured: !!rawKey.trim(),
+      isConfigured: aiConfig.isConfigured,
       maskedKey,
-      model: process.env.OPENAI_MODEL || 'gpt-4.1',
-      baseUrl: process.env.OPENAI_BASE_URL || '',
+      model: aiConfig.model,
+      baseUrl: aiConfig.baseUrl,
+      authStrategy: aiConfig.authStrategy,
       isAdmin: true,
     };
   }
@@ -165,6 +222,11 @@ export class CopilotController {
     process.env.OPENAI_API_KEY = '';
     process.env.OPENAI_MODEL = '';
     process.env.OPENAI_BASE_URL = '';
+    process.env.OPENAI_AUTH_STRATEGY = '';
+    process.env.AI_API_KEY = '';
+    process.env.AI_MODEL = '';
+    process.env.AI_BASE_URL = '';
+    process.env.AI_AUTH_STRATEGY = '';
     MastraService.clearCache();
 
     return {
@@ -173,21 +235,20 @@ export class CopilotController {
       maskedKey: '',
       model: 'gpt-4.1',
       baseUrl: '',
+      authStrategy: 'bearer_token',
       isAdmin: true,
     };
   }
 
   @Post('/chat')
   chatAgent(@Req() req: Request, @Res() res: Response) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+    const aiConfig = getAiEnvConfig();
+    if (!aiConfig.isConfigured) {
+      Logger.warn('AI provider not configured, chat functionality will not work');
       return res.status(400).json({
-        error: 'OPENAI_API_KEY_NOT_SET',
+        error: 'AI_PROVIDER_NOT_CONFIGURED',
         message:
-          'OpenAI API key is not configured. Please configure it in /agents.',
+          'Trợ lý AI chưa được cấu hình. Vui lòng thiết lập API key hoặc URL máy chủ trong tab Cài đặt AI.',
       });
     }
 
@@ -196,7 +257,7 @@ export class CopilotController {
       cors: copilotCors(),
       runtime: new CopilotRuntime(),
       serviceAdapter: new OpenAIAdapter({
-        model: process.env.OPENAI_MODEL || 'gpt-4.1',
+        model: aiConfig.model,
         openai: getOpenAIClient(),
       }),
     });
@@ -211,15 +272,13 @@ export class CopilotController {
     @Res() res: Response,
     @GetOrgFromRequest() organization: Organization
   ) {
-    if (
-      process.env.OPENAI_API_KEY === undefined ||
-      process.env.OPENAI_API_KEY === ''
-    ) {
-      Logger.warn('OpenAI API key not set, chat functionality will not work');
+    const aiConfig = getAiEnvConfig();
+    if (!aiConfig.isConfigured) {
+      Logger.warn('AI provider not configured, agent functionality will not work');
       return res.status(400).json({
-        error: 'OPENAI_API_KEY_NOT_SET',
+        error: 'AI_PROVIDER_NOT_CONFIGURED',
         message:
-          'OpenAI API key is not configured. Please configure it in /agents.',
+          'Trợ lý AI chưa được cấu hình. Vui lòng thiết lập API key hoặc URL máy chủ trong tab Cài đặt AI.',
       });
     }
     const mastra = await this._mastraService.mastra();
@@ -247,7 +306,7 @@ export class CopilotController {
       cors: copilotCors(),
       runtime,
       serviceAdapter: new OpenAIAdapter({
-        model: process.env.OPENAI_MODEL || 'gpt-4.1',
+        model: aiConfig.model,
         openai: getOpenAIClient(),
       }),
     });

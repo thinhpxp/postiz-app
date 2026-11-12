@@ -5,10 +5,36 @@ import { zodResponseFormat } from 'openai/helpers/zod';
 import { z } from 'zod';
 
 const getOpenAIClient = () => {
+  const apiKey = (
+    process.env.AI_API_KEY ||
+    process.env.OPENAI_API_KEY ||
+    'sk-proj-'
+  ).trim();
+  const baseURL = (
+    process.env.AI_BASE_URL ||
+    process.env.OPENAI_BASE_URL ||
+    ''
+  ).trim();
+  const authStrategy = (
+    process.env.AI_AUTH_STRATEGY ||
+    process.env.OPENAI_AUTH_STRATEGY ||
+    'bearer_token'
+  ).trim();
+
+  const defaultHeaders: Record<string, string> = {};
+  if (authStrategy === 'api_key_header' && apiKey) {
+    defaultHeaders['api-key'] = apiKey;
+  }
+
   return new OpenAI({
-    apiKey: process.env.OPENAI_API_KEY || 'sk-proj-',
-    ...(process.env.OPENAI_BASE_URL ? { baseURL: process.env.OPENAI_BASE_URL } : {}),
+    apiKey: apiKey || (authStrategy === 'no_auth' ? 'none' : 'sk-proj-'),
+    ...(baseURL ? { baseURL } : {}),
+    ...(Object.keys(defaultHeaders).length > 0 ? { defaultHeaders } : {}),
   });
+};
+
+const getAiModel = (defaultModel = 'gpt-4.1') => {
+  return (process.env.AI_MODEL || process.env.OPENAI_MODEL || defaultModel).trim();
 };
 
 const openai: OpenAI = new Proxy({} as OpenAI, {
@@ -53,7 +79,7 @@ export class OpenaiService {
     const { clips } = (
       await openai.chat.completions.parse(
         {
-          model: 'gpt-4.1',
+          model: getAiModel('gpt-4.1'),
           messages: [
             {
               role: 'system',
@@ -104,7 +130,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     return (
       (
         await openai.chat.completions.parse({
-          model: 'gpt-4.1',
+          model: getAiModel('gpt-4.1'),
           messages: [
             {
               role: 'system',
@@ -125,7 +151,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     return (
       (
         await openai.chat.completions.parse({
-          model: 'gpt-4.1',
+          model: getAiModel('gpt-4.1'),
           messages: [
             {
               role: 'system',
@@ -159,7 +185,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
           ],
           n: 5,
           temperature: 1,
-          model: 'gpt-4.1',
+          model: getAiModel('gpt-4.1'),
         }),
         openai.chat.completions.create({
           messages: [
@@ -175,7 +201,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
           ],
           n: 5,
           temperature: 1,
-          model: 'gpt-4.1',
+          model: getAiModel('gpt-4.1'),
         }),
       ])
     ).flatMap((p) => p.choices);
@@ -213,7 +239,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
           content,
         },
       ],
-      model: 'gpt-4.1',
+      model: getAiModel('gpt-4.1'),
     });
 
     const { content: articleContent } = websiteContent.choices[0].message;
@@ -233,7 +259,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
     const posts =
       (
         await openai.chat.completions.parse({
-          model: 'gpt-4.1',
+          model: getAiModel('gpt-4.1'),
           messages: [
             {
               role: 'system',
@@ -266,7 +292,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
               return (
                 (
                   await openai.chat.completions.parse({
-                    model: 'gpt-4.1',
+                    model: getAiModel('gpt-4.1'),
                     messages: [
                       {
                         role: 'system',
@@ -302,7 +328,7 @@ Clips must not overlap. Write the title and the post in this language, whatever 
         const parse =
           (
             await openai.chat.completions.parse({
-              model: 'gpt-4.1',
+              model: getAiModel('gpt-4.1'),
               messages: [
                 {
                   role: 'system',

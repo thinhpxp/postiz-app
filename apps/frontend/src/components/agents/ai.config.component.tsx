@@ -12,50 +12,327 @@ export interface AiConfigData {
   maskedKey: string;
   model: string;
   baseUrl: string;
+  authStrategy?: string;
   isAdmin: boolean;
 }
 
-interface Preset {
+export type PresetCategory = 'cloud' | 'fast' | 'router' | 'local';
+
+export interface Preset {
   id: string;
   name: string;
+  category: PresetCategory;
   model: string;
   baseUrl: string;
+  authStrategy: 'bearer_token' | 'api_key_header' | 'no_auth';
   placeholderKey: string;
   docUrl: string;
+  description: string;
+  quickModels?: string[];
 }
 
-const PRESETS: Preset[] = [
+export const PRESET_CATEGORIES: { id: PresetCategory; label: string; icon: string }[] = [
+  { id: 'cloud', label: 'Cloud Frontier', icon: '☁️' },
+  { id: 'fast', label: 'High-Speed', icon: '⚡' },
+  { id: 'router', label: 'Routers & Cloud', icon: '🔀' },
+  { id: 'local', label: 'Local / Self-Hosted', icon: '🏠' },
+];
+
+export const PRESETS: Preset[] = [
+  // 1. Cloud Frontier
   {
     id: 'openai',
     name: 'OpenAI',
+    category: 'cloud',
     model: 'gpt-4.1',
     baseUrl: '',
+    authStrategy: 'bearer_token',
     placeholderKey: 'sk-proj-...',
     docUrl: 'https://platform.openai.com/api-keys',
+    description: 'GPT-4o, GPT-4.1, o3, o1 official frontier models',
+    quickModels: ['gpt-4.1', 'gpt-4o', 'gpt-4o-mini', 'o3-mini'],
   },
   {
-    id: 'openrouter',
-    name: 'OpenRouter',
-    model: 'openai/gpt-4o',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    placeholderKey: 'sk-or-v1-...',
-    docUrl: 'https://openrouter.ai/keys',
+    id: 'gemini',
+    name: 'Google Gemini',
+    category: 'cloud',
+    model: 'gemini-2.0-flash-lite',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'AIzaSy...',
+    docUrl: 'https://aistudio.google.com/app/apikey',
+    description: 'Gemini 2.0 Flash / Pro qua OpenAI-compatible endpoint',
+    quickModels: ['gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro'],
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral AI',
+    category: 'cloud',
+    model: 'mistral-large-latest',
+    baseUrl: 'https://api.mistral.ai/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'mis_...',
+    docUrl: 'https://console.mistral.ai/api-keys',
+    description: 'Mistral Large, Pixtral, Codestral models',
+    quickModels: ['mistral-large-latest', 'mistral-small-latest', 'codestral-latest'],
   },
   {
     id: 'deepseek',
     name: 'DeepSeek',
+    category: 'cloud',
     model: 'deepseek-chat',
     baseUrl: 'https://api.deepseek.com/v1',
+    authStrategy: 'bearer_token',
     placeholderKey: 'sk-...',
     docUrl: 'https://platform.deepseek.com/api_keys',
+    description: 'DeepSeek V3 & R1 reasoning models với chi phí cực thấp',
+    quickModels: ['deepseek-chat', 'deepseek-reasoner'],
+  },
+  {
+    id: 'xai',
+    name: 'xAI Grok',
+    category: 'cloud',
+    model: 'grok-3-mini',
+    baseUrl: 'https://api.x.ai/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'xai-...',
+    docUrl: 'https://console.x.ai/',
+    description: 'Grok-3 & Grok-2 models từ xAI',
+    quickModels: ['grok-3-mini', 'grok-2', 'grok-2-mini'],
+  },
+  {
+    id: 'cohere',
+    name: 'Cohere',
+    category: 'cloud',
+    model: 'command-r-plus',
+    baseUrl: 'https://api.cohere.com/compatibility/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'coh-...',
+    docUrl: 'https://dashboard.cohere.com/api-keys',
+    description: 'Command R+ models qua compatibility endpoint',
+    quickModels: ['command-r-plus', 'command-r', 'command-light'],
+  },
+
+  // 2. High-Speed Inference
+  {
+    id: 'groq',
+    name: 'Groq',
+    category: 'fast',
+    model: 'llama-3.3-70b-versatile',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'gsk_...',
+    docUrl: 'https://console.groq.com/keys',
+    description: 'Inference siêu tốc trên chip LPU chuyên dụng',
+    quickModels: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'],
+  },
+  {
+    id: 'together',
+    name: 'Together AI',
+    category: 'fast',
+    model: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    baseUrl: 'https://api.together.xyz/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'together-...',
+    docUrl: 'https://api.together.ai/settings/api-keys',
+    description: '200+ Open-weight models với throughput cao',
+    quickModels: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'],
+  },
+  {
+    id: 'fireworks',
+    name: 'Fireworks AI',
+    category: 'fast',
+    model: 'accounts/fireworks/models/llama-v3p3-70b-instruct',
+    baseUrl: 'https://api.fireworks.ai/inference/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'fw_...',
+    docUrl: 'https://fireworks.ai/api-keys',
+    description: 'Inference tốc độ cao tối ưu hóa cho ứng dụng production',
+    quickModels: ['accounts/fireworks/models/llama-v3p3-70b-instruct', 'accounts/fireworks/models/llama-v3p1-8b-instruct'],
+  },
+  {
+    id: 'deepinfra',
+    name: 'DeepInfra',
+    category: 'fast',
+    model: 'meta-llama/Llama-3.3-70B-Instruct',
+    baseUrl: 'https://api.deepinfra.com/v1/openai',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'di_...',
+    docUrl: 'https://deepinfra.com/dash/api_keys',
+    description: 'Serverless inference giá siêu rẻ cho mô hình mã nguồn mở',
+    quickModels: ['meta-llama/Llama-3.3-70B-Instruct', 'meta-llama/Meta-Llama-3.1-8B-Instruct'],
+  },
+  {
+    id: 'cerebras',
+    name: 'Cerebras',
+    category: 'fast',
+    model: 'llama3.1-70b',
+    baseUrl: 'https://api.cerebras.ai/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'csk-...',
+    docUrl: 'https://cloud.cerebras.ai/',
+    description: 'Inference trên phần cứng Wafer-Scale Engine cực nhanh',
+    quickModels: ['llama3.1-70b', 'llama3.1-8b'],
+  },
+  {
+    id: 'hyperbolic',
+    name: 'Hyperbolic',
+    category: 'fast',
+    model: 'meta-llama/Llama-3.3-70B-Instruct',
+    baseUrl: 'https://api.hyperbolic.xyz/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'hyp-...',
+    docUrl: 'https://app.hyperbolic.xyz/settings',
+    description: 'Mạng lưới GPU phi tập trung tối ưu chi phí',
+    quickModels: ['meta-llama/Llama-3.3-70B-Instruct', 'deepseek-ai/DeepSeek-V3'],
+  },
+
+  // 3. Routers & Aggregators
+  {
+    id: 'openrouter',
+    name: 'OpenRouter',
+    category: 'router',
+    model: 'openai/gpt-4o',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'sk-or-v1-...',
+    docUrl: 'https://openrouter.ai/keys',
+    description: 'Truy cập 300+ models (Claude, GPT, Gemini, Llama) bằng 1 key duy nhất',
+    quickModels: ['openai/gpt-4o', 'anthropic/claude-3.5-sonnet', 'google/gemini-2.0-flash-001', 'deepseek/deepseek-chat'],
+  },
+  {
+    id: 'siliconflow',
+    name: 'SiliconFlow',
+    category: 'router',
+    model: 'Qwen/Qwen2.5-72B-Instruct',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'sk-...',
+    docUrl: 'https://cloud.siliconflow.cn/account/ak',
+    description: 'Hạ tầng AI đa mô hình tại Châu Á (Qwen, DeepSeek, GLM)',
+    quickModels: ['Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-R1'],
+  },
+  {
+    id: 'dashscope',
+    name: 'Alibaba Qwen (DashScope)',
+    category: 'router',
+    model: 'qwen-max',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'sk-...',
+    docUrl: 'https://dashscope.console.aliyun.com/apiKey',
+    description: 'Mô hình ngôn ngữ Qwen hàng đầu từ Alibaba Cloud',
+    quickModels: ['qwen-max', 'qwen-plus', 'qwen-turbo'],
+  },
+  {
+    id: 'novita',
+    name: 'Novita AI',
+    category: 'router',
+    model: 'meta-llama/llama-3.1-70b-instruct',
+    baseUrl: 'https://api.novita.ai/v3/openai',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'nv-...',
+    docUrl: 'https://novita.ai/dashboard/key',
+    description: 'Inference platform hỗ trợ text generation và media AI',
+    quickModels: ['meta-llama/llama-3.1-70b-instruct', 'deepseek/deepseek-r1'],
+  },
+  {
+    id: 'perplexity',
+    name: 'Perplexity AI',
+    category: 'router',
+    model: 'sonar-pro',
+    baseUrl: 'https://api.perplexity.ai',
+    authStrategy: 'bearer_token',
+    placeholderKey: 'pplx-...',
+    docUrl: 'https://www.perplexity.ai/settings/api',
+    description: 'Mô hình AI tích hợp tìm kiếm web thời gian thực',
+    quickModels: ['sonar-pro', 'sonar'],
+  },
+  {
+    id: 'azure_openai',
+    name: 'Azure OpenAI',
+    category: 'router',
+    model: 'gpt-4o',
+    baseUrl: 'https://YOUR_RESOURCE.openai.azure.com/openai/deployments/YOUR_DEPLOYMENT',
+    authStrategy: 'api_key_header',
+    placeholderKey: 'azure-api-key...',
+    docUrl: 'https://portal.azure.com',
+    description: 'Microsoft Azure OpenAI Enterprise với xác thực api-key header',
+    quickModels: ['gpt-4o', 'gpt-4o-mini'],
+  },
+
+  // 4. Local / Self-Hosted
+  {
+    id: 'ollama',
+    name: 'Ollama (Local)',
+    category: 'local',
+    model: 'llama3.2',
+    baseUrl: 'http://localhost:11434/v1',
+    authStrategy: 'no_auth',
+    placeholderKey: '(Không cần API key)',
+    docUrl: 'https://ollama.com',
+    description: 'Chạy mô hình AI cục bộ trên máy của bạn (100% riêng tư)',
+    quickModels: ['llama3.2', 'deepseek-r1:8b', 'qwen2.5:7b', 'mistral'],
+  },
+  {
+    id: 'lmstudio',
+    name: 'LM Studio',
+    category: 'local',
+    model: 'local-model',
+    baseUrl: 'http://localhost:1234/v1',
+    authStrategy: 'no_auth',
+    placeholderKey: '(Không cần API key)',
+    docUrl: 'https://lmstudio.ai',
+    description: 'Giao diện desktop quản lý và chạy local LLM dễ dàng',
+    quickModels: ['local-model'],
+  },
+  {
+    id: 'vllm',
+    name: 'vLLM (Self-Hosted)',
+    category: 'local',
+    model: 'meta-llama/Llama-3-8b',
+    baseUrl: 'http://localhost:8000/v1',
+    authStrategy: 'no_auth',
+    placeholderKey: '(Tùy chọn API key nếu có đặt token)',
+    docUrl: 'https://docs.vllm.ai',
+    description: 'Máy chủ inference hiệu năng cao cho doanh nghiệp tự host',
+    quickModels: ['meta-llama/Llama-3-8b'],
+  },
+  {
+    id: 'localai',
+    name: 'LocalAI',
+    category: 'local',
+    model: 'gpt-3.5-turbo',
+    baseUrl: 'http://localhost:8080/v1',
+    authStrategy: 'no_auth',
+    placeholderKey: '(Không cần API key)',
+    docUrl: 'https://localai.io',
+    description: 'Bản thay thế cục bộ hoàn chỉnh cho OpenAI',
+    quickModels: ['gpt-3.5-turbo', 'gpt-4'],
+  },
+  {
+    id: 'jan',
+    name: 'Jan AI (Local)',
+    category: 'local',
+    model: 'mistral-7b',
+    baseUrl: 'http://localhost:1337/v1',
+    authStrategy: 'no_auth',
+    placeholderKey: '(Không cần API key)',
+    docUrl: 'https://jan.ai',
+    description: 'Local AI assistant mã nguồn mở với local API server',
+    quickModels: ['mistral-7b', 'llama-3.2-3b'],
   },
   {
     id: 'custom',
-    name: 'Custom / Proxy',
+    name: 'Tùy chỉnh (OpenAI-Compatible)',
+    category: 'local',
     model: 'gpt-4.1',
-    baseUrl: 'http://localhost:11434/v1',
+    baseUrl: 'https://api.example.com/v1',
+    authStrategy: 'bearer_token',
     placeholderKey: 'sk-...',
     docUrl: '',
+    description: 'Kết nối bất kỳ máy chủ nào hỗ trợ chuẩn OpenAI API',
+    quickModels: ['gpt-4.1', 'custom-model'],
   },
 ];
 
@@ -75,10 +352,12 @@ export const AiConfigSetup: FC<{
   const fetch = useFetch();
   const toaster = useToaster();
 
-  const [activePreset, setActivePreset] = useState<string>('openai');
+  const [activeCategory, setActiveCategory] = useState<PresetCategory>('cloud');
+  const [activePreset, setActivePreset] = useState<string>('gemini');
   const [apiKey, setApiKey] = useState('');
-  const [model, setModel] = useState('gpt-4.1');
-  const [baseUrl, setBaseUrl] = useState('');
+  const [model, setModel] = useState('gemini-2.0-flash-lite');
+  const [baseUrl, setBaseUrl] = useState('https://generativelanguage.googleapis.com/v1beta/openai/');
+  const [authStrategy, setAuthStrategy] = useState<'bearer_token' | 'api_key_header' | 'no_auth'>('bearer_token');
   const [showKey, setShowKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -86,11 +365,25 @@ export const AiConfigSetup: FC<{
     setActivePreset(preset.id);
     setModel(preset.model);
     setBaseUrl(preset.baseUrl);
+    setAuthStrategy(preset.authStrategy);
+    if (preset.authStrategy === 'no_auth') {
+      setApiKey('');
+    }
   }, []);
+
+  const filteredPresets = useMemo(
+    () => PRESETS.filter((p) => p.category === activeCategory),
+    [activeCategory]
+  );
+
+  const currentPreset = useMemo(
+    () => PRESETS.find((p) => p.id === activePreset) || PRESETS[0],
+    [activePreset]
+  );
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!apiKey.trim()) {
+    if (authStrategy !== 'no_auth' && !apiKey.trim()) {
       toaster.show(
         t('ai_api_key_required', 'Vui lòng nhập API Key để kích hoạt AI'),
         'warning'
@@ -106,6 +399,7 @@ export const AiConfigSetup: FC<{
           apiKey: apiKey.trim(),
           model: model.trim() || 'gpt-4.1',
           baseUrl: baseUrl.trim() || '',
+          authStrategy,
         }),
       });
 
@@ -129,11 +423,6 @@ export const AiConfigSetup: FC<{
       setIsSaving(false);
     }
   };
-
-  const currentPreset = useMemo(
-    () => PRESETS.find((p) => p.id === activePreset) || PRESETS[0],
-    [activePreset]
-  );
 
   if (!config?.isAdmin) {
     return (
@@ -204,107 +493,147 @@ export const AiConfigSetup: FC<{
         </div>
 
         <form onSubmit={handleSave} className="flex flex-col gap-5">
-          {/* Preset Selector */}
+          {/* Category Tabs */}
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-textColor/70 mb-2">
-              {t('ai_provider_preset', 'Chọn nhà cung cấp AI')}
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {PRESETS.map((preset) => (
+            <div className="flex items-center gap-1.5 border-b border-newTableBorder pb-2 mb-3">
+              {PRESET_CATEGORIES.map((cat) => (
+                <button
+                  type="button"
+                  key={cat.id}
+                  onClick={() => {
+                    setActiveCategory(cat.id);
+                    const firstInCat = PRESETS.find((p) => p.category === cat.id);
+                    if (firstInCat) selectPreset(firstInCat);
+                  }}
+                  className={clsx(
+                    'px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer',
+                    activeCategory === cat.id
+                      ? 'bg-[#612BD3] text-white shadow-sm'
+                      : 'bg-newBgColorInner text-textColor/70 hover:text-textColor hover:bg-boxHover border border-newTableBorder'
+                  )}
+                >
+                  <span>{cat.icon}</span>
+                  <span>{cat.label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Provider Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {filteredPresets.map((preset) => (
                 <button
                   type="button"
                   key={preset.id}
                   onClick={() => selectPreset(preset)}
                   className={clsx(
-                    'px-3 py-2.5 rounded-lg text-xs font-medium border text-center transition-all',
+                    'p-2.5 rounded-lg text-left border transition-all cursor-pointer flex flex-col justify-between',
                     activePreset === preset.id
-                      ? 'bg-[#612BD3]/10 border-[#612BD3] text-[#612BD3] font-semibold'
+                      ? 'bg-[#612BD3]/10 border-[#612BD3] text-[#612BD3] shadow-sm'
                       : 'bg-newBgColorInner border-newTableBorder text-textColor hover:bg-boxHover'
                   )}
                 >
-                  {preset.name}
+                  <div className="font-semibold text-xs flex items-center justify-between">
+                    <span>{preset.name}</span>
+                    {preset.authStrategy === 'no_auth' && (
+                      <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-1.5 py-0.5 rounded font-mono">
+                        Local
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-textColor/60 truncate mt-1">
+                    {preset.description}
+                  </div>
                 </button>
               ))}
             </div>
           </div>
 
           {/* API Key */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold uppercase tracking-wider text-textColor/70">
-                {t('api_key_label', 'API Key')}{' '}
-                <span className="text-red-500">*</span>
-              </label>
-              {currentPreset.docUrl && (
-                <a
-                  href={currentPreset.docUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-xs text-[#612BD3] hover:underline"
-                >
-                  {t('get_api_key_link', 'Lấy API Key')} &rarr;
-                </a>
-              )}
+          {authStrategy === 'no_auth' ? (
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-xs text-emerald-600 dark:text-emerald-400 flex items-start gap-2">
+              <span className="text-base">💡</span>
+              <div>
+                <span className="font-semibold">Mô hình cục bộ (Local AI):</span> Không cần API key. Đảm bảo bạn đã khởi động máy chủ (ví dụ: <code className="font-mono bg-emerald-500/20 px-1 rounded">ollama serve</code> hoặc LM Studio) tại Base URL bên dưới.
+              </div>
             </div>
-            <div className="relative">
-              <input
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder={currentPreset.placeholderKey}
-                required
-                className="w-full bg-newBgColorInner border border-newTableBorder rounded-lg px-3.5 py-2.5 text-sm text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3] pr-10 font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey(!showKey)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-textColor/50 hover:text-textColor p-1"
-                aria-label="Toggle password visibility"
-              >
-                {showKey ? (
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
+          ) : (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold uppercase tracking-wider text-textColor/70">
+                  {t('api_key_label', 'API Key')}{' '}
+                  <span className="text-red-500">*</span>
+                </label>
+                {currentPreset.docUrl && (
+                  <a
+                    href={currentPreset.docUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-[#612BD3] hover:underline"
                   >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                    />
-                  </svg>
-                ) : (
-                  <svg
-                    className="w-4 h-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                    />
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                    />
-                  </svg>
+                    {t('get_api_key_link', 'Lấy API Key')} &rarr;
+                  </a>
                 )}
-              </button>
+              </div>
+              <div className="relative">
+                <input
+                  type={showKey ? 'text' : 'password'}
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={currentPreset.placeholderKey}
+                  required={authStrategy !== 'no_auth'}
+                  className="w-full bg-newBgColorInner border border-newTableBorder rounded-lg px-3.5 py-2.5 text-sm text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3] pr-10 font-mono"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey(!showKey)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-textColor/50 hover:text-textColor p-1"
+                  aria-label="Toggle password visibility"
+                >
+                  {showKey ? (
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
+                      />
+                    </svg>
+                  ) : (
+                    <svg
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                      />
+                    </svg>
+                  )}
+                </button>
+              </div>
+              <p className="text-[11px] text-textColor/50 mt-1">
+                {t(
+                  'api_key_stored_securely',
+                  'Khóa API được mã hóa an toàn trong cơ sở dữ liệu và chỉ kích hoạt tại máy chủ của bạn.'
+                )}
+              </p>
             </div>
-            <p className="text-[11px] text-textColor/50 mt-1">
-              {t(
-                'api_key_stored_securely',
-                'Khóa API được mã hóa an toàn trong cơ sở dữ liệu và chỉ kích hoạt tại máy chủ của bạn.'
-              )}
-            </p>
-          </div>
+          )}
 
           {/* Model Name */}
           <div>
@@ -315,26 +644,28 @@ export const AiConfigSetup: FC<{
               type="text"
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="gpt-4.1 hoặc deepseek-chat..."
+              placeholder="gemini-2.0-flash-lite, gpt-4.1..."
               className="w-full bg-newBgColorInner border border-newTableBorder rounded-lg px-3.5 py-2.5 text-sm text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3] font-mono mb-2"
             />
-            <div className="flex flex-wrap gap-1.5">
-              {QUICK_MODELS.map((m) => (
-                <button
-                  type="button"
-                  key={m}
-                  onClick={() => setModel(m)}
-                  className={clsx(
-                    'text-[11px] px-2.5 py-1 rounded-full border transition-all font-mono',
-                    model === m
-                      ? 'bg-[#612BD3] text-white border-[#612BD3]'
-                      : 'bg-newBgColorInner border-newTableBorder text-textColor/70 hover:text-textColor hover:bg-boxHover'
-                  )}
-                >
-                  {m}
-                </button>
-              ))}
-            </div>
+            {currentPreset.quickModels && currentPreset.quickModels.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {currentPreset.quickModels.map((m) => (
+                  <button
+                    type="button"
+                    key={m}
+                    onClick={() => setModel(m)}
+                    className={clsx(
+                      'text-[11px] px-2.5 py-1 rounded-full border transition-all font-mono cursor-pointer',
+                      model === m
+                        ? 'bg-[#612BD3] text-white border-[#612BD3]'
+                        : 'bg-newBgColorInner border-newTableBorder text-textColor/70 hover:text-textColor hover:bg-boxHover'
+                    )}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Base URL (Optional) */}
@@ -736,19 +1067,33 @@ export const AiAssistantSettingsCard: FC = () => {
     return res.json();
   });
 
-  const [activePreset, setActivePreset] = useState<string>('openai');
+  const [activeCategory, setActiveCategory] = useState<PresetCategory>('cloud');
+  const [activePreset, setActivePreset] = useState<string>('gemini');
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
+  const [authStrategy, setAuthStrategy] = useState<'bearer_token' | 'api_key_header' | 'no_auth'>('bearer_token');
   const [showKey, setShowKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (config) {
-      setModel(config.model || 'gpt-4.1');
+      setModel(config.model || 'gemini-2.0-flash-lite');
       setBaseUrl(config.baseUrl || '');
+      setAuthStrategy((config.authStrategy as any) || 'bearer_token');
       setApiKey('');
+
+      // Auto-detect matching preset
+      const matched = PRESETS.find(
+        (p) =>
+          (p.baseUrl && config.baseUrl && config.baseUrl.includes(p.baseUrl)) ||
+          p.model === config.model
+      );
+      if (matched) {
+        setActivePreset(matched.id);
+        setActiveCategory(matched.category);
+      }
     }
   }, [config]);
 
@@ -756,11 +1101,25 @@ export const AiAssistantSettingsCard: FC = () => {
     setActivePreset(preset.id);
     setModel(preset.model);
     setBaseUrl(preset.baseUrl);
+    setAuthStrategy(preset.authStrategy);
+    if (preset.authStrategy === 'no_auth') {
+      setApiKey('');
+    }
   }, []);
+
+  const filteredPresets = useMemo(
+    () => PRESETS.filter((p) => p.category === activeCategory),
+    [activeCategory]
+  );
+
+  const currentPreset = useMemo(
+    () => PRESETS.find((p) => p.id === activePreset) || PRESETS[0],
+    [activePreset]
+  );
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!config?.isConfigured && !apiKey.trim()) {
+    if (!config?.isConfigured && authStrategy !== 'no_auth' && !apiKey.trim()) {
       toaster.show(
         t('ai_api_key_required', 'Vui lòng nhập API Key để kích hoạt AI'),
         'warning'
@@ -770,9 +1129,15 @@ export const AiAssistantSettingsCard: FC = () => {
 
     try {
       setIsSaving(true);
-      const payload: { apiKey?: string; model?: string; baseUrl?: string } = {
-        model: model.trim() || 'gpt-4.1',
+      const payload: {
+        apiKey?: string;
+        model?: string;
+        baseUrl?: string;
+        authStrategy?: string;
+      } = {
+        model: model.trim() || 'gemini-2.0-flash-lite',
         baseUrl: baseUrl.trim() || '',
+        authStrategy,
       };
       if (apiKey.trim()) {
         payload.apiKey = apiKey.trim();
@@ -835,11 +1200,6 @@ export const AiAssistantSettingsCard: FC = () => {
       setIsDeleting(false);
     }
   };
-
-  const currentPreset = useMemo(
-    () => PRESETS.find((p) => p.id === activePreset) || PRESETS[0],
-    [activePreset]
-  );
 
   return (
     <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
@@ -932,111 +1292,151 @@ export const AiAssistantSettingsCard: FC = () => {
           </div>
         ) : (
           <form onSubmit={handleSave} className="flex flex-col gap-[18px]">
-            {/* Preset Selector */}
+            {/* Category Tabs */}
             <div className="flex flex-col gap-[8px]">
-              <label className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
-                {t('ai_provider_preset', 'Chọn nhà cung cấp AI')}
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-[8px]">
-                {PRESETS.map((preset) => (
+              <div className="flex items-center gap-[6px] border-b border-newBorder pb-[8px] overflow-x-auto scrollbar-none">
+                {PRESET_CATEGORIES.map((cat) => (
+                  <button
+                    type="button"
+                    key={cat.id}
+                    onClick={() => {
+                      setActiveCategory(cat.id);
+                      const firstInCat = PRESETS.find((p) => p.category === cat.id);
+                      if (firstInCat) selectPreset(firstInCat);
+                    }}
+                    className={clsx(
+                      'px-[12px] py-[6px] rounded-[8px] text-[12px] font-semibold flex items-center gap-[6px] transition-all cursor-pointer shrink-0',
+                      activeCategory === cat.id
+                        ? 'bg-[#612BD3] text-white shadow-sm'
+                        : 'bg-newBgColorInner text-customColor18 hover:text-textColor hover:bg-boxHover border border-newBorder'
+                    )}
+                  >
+                    <span>{cat.icon}</span>
+                    <span>{cat.label}</span>
+                  </button>
+                ))}
+              </div>
+
+              {/* Provider Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-[8px]">
+                {filteredPresets.map((preset) => (
                   <button
                     type="button"
                     key={preset.id}
                     onClick={() => selectPreset(preset)}
                     className={clsx(
-                      'px-[12px] py-[8px] rounded-[8px] text-[12px] font-medium border text-center transition-all cursor-pointer',
+                      'p-[10px] rounded-[8px] text-left border transition-all cursor-pointer flex flex-col justify-between',
                       activePreset === preset.id
-                        ? 'bg-[#612BD3]/10 border-[#612BD3] text-[#612BD3] dark:text-[#a580ff] font-semibold shadow-sm'
+                        ? 'bg-[#612BD3]/10 border-[#612BD3] text-[#612BD3] dark:text-[#a580ff] shadow-sm'
                         : 'bg-newBgColorInner border-newBorder text-textColor hover:bg-boxHover'
                     )}
                   >
-                    {preset.name}
+                    <div className="font-semibold text-[12px] flex items-center justify-between">
+                      <span>{preset.name}</span>
+                      {preset.authStrategy === 'no_auth' && (
+                        <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-[5px] py-[1px] rounded font-mono">
+                          Local
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-customColor18 truncate mt-[4px]">
+                      {preset.description}
+                    </div>
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* API Key Field */}
-            <div className="flex flex-col gap-[6px]">
-              <div className="flex items-center justify-between">
-                <label className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
-                  {t('api_key_label', 'API Key')}{' '}
-                  {!config?.isConfigured && <span className="text-red-500">*</span>}
-                </label>
-                {config?.maskedKey && (
-                  <span className="text-[11px] font-mono text-textColor/70 flex items-center gap-[6px] bg-newBgColorInner px-[8px] py-[2px] rounded border border-newBorder">
-                    <span>{t('current_key', 'Khóa hiện tại')}:</span>
-                    <span className="font-bold text-[#612BD3] dark:text-[#a580ff]">
-                      {config.maskedKey}
+            {/* API Key Field or Local Notice */}
+            {authStrategy === 'no_auth' ? (
+              <div className="p-[12px] bg-emerald-500/10 border border-emerald-500/20 rounded-[8px] text-[12px] text-emerald-600 dark:text-emerald-400 flex items-start gap-[8px]">
+                <span className="text-base">💡</span>
+                <div>
+                  <span className="font-semibold">Mô hình cục bộ (Local AI):</span> Không cần API key. Đảm bảo bạn đã khởi động máy chủ (ví dụ: <code className="font-mono bg-emerald-500/20 px-1 rounded">ollama serve</code> hoặc LM Studio) tại Base URL bên dưới.
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-[6px]">
+                <div className="flex items-center justify-between">
+                  <label className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
+                    {t('api_key_label', 'API Key')}{' '}
+                    {!config?.isConfigured && <span className="text-red-500">*</span>}
+                  </label>
+                  {config?.maskedKey && (
+                    <span className="text-[11px] font-mono text-textColor/70 flex items-center gap-[6px] bg-newBgColorInner px-[8px] py-[2px] rounded border border-newBorder">
+                      <span>{t('current_key', 'Khóa hiện tại')}:</span>
+                      <span className="font-bold text-[#612BD3] dark:text-[#a580ff]">
+                        {config.maskedKey}
+                      </span>
                     </span>
-                  </span>
-                )}
-              </div>
-              <div className="relative flex items-center">
-                <input
-                  type={showKey ? 'text' : 'password'}
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={
-                    config?.isConfigured
-                      ? t(
-                          'api_key_edit_placeholder',
-                          'Nhập khóa mới nếu muốn thay đổi (bỏ trống để giữ khóa cũ)'
-                        )
-                      : currentPreset.placeholderKey
-                  }
-                  className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] pr-[40px] font-mono transition-colors"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowKey(!showKey)}
-                  className="absolute right-[10px] text-customColor18 hover:text-textColor p-[4px] cursor-pointer"
-                  aria-label="Toggle password visibility"
-                >
-                  {showKey ? (
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
-                      />
-                    </svg>
-                  ) : (
-                    <svg
-                      className="w-4 h-4"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                      />
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                      />
-                    </svg>
                   )}
-                </button>
+                </div>
+                <div className="relative flex items-center">
+                  <input
+                    type={showKey ? 'text' : 'password'}
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder={
+                      config?.isConfigured
+                        ? t(
+                            'api_key_edit_placeholder',
+                            'Nhập khóa mới nếu muốn thay đổi (bỏ trống để giữ khóa cũ)'
+                          )
+                        : currentPreset.placeholderKey
+                    }
+                    className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] pr-[40px] font-mono transition-colors"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey(!showKey)}
+                    className="absolute right-[10px] text-customColor18 hover:text-textColor p-[4px] cursor-pointer"
+                    aria-label="Toggle password visibility"
+                  >
+                    {showKey ? (
+                      <svg
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"
+                        />
+                      </svg>
+                    ) : (
+                      <svg
+                        className="w-4 h-4"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                        />
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                        />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                <span className="text-[11px] text-customColor18">
+                  {t(
+                    'api_key_stored_securely',
+                    'Khóa API được mã hóa an toàn trong cơ sở dữ liệu và chỉ kích hoạt tại máy chủ của bạn.'
+                  )}
+                </span>
               </div>
-              <span className="text-[11px] text-customColor18">
-                {t(
-                  'api_key_stored_securely',
-                  'Khóa API được mã hóa an toàn trong cơ sở dữ liệu và chỉ kích hoạt tại máy chủ của bạn.'
-                )}
-              </span>
-            </div>
+            )}
 
             {/* Model Name Field */}
             <div className="flex flex-col gap-[6px]">
@@ -1047,26 +1447,28 @@ export const AiAssistantSettingsCard: FC = () => {
                 type="text"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="gpt-4.1"
+                placeholder="gemini-2.0-flash-lite, gpt-4.1..."
                 className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] font-mono transition-colors"
               />
-              <div className="flex flex-wrap gap-[6px] pt-[2px]">
-                {QUICK_MODELS.map((m) => (
-                  <button
-                    type="button"
-                    key={m}
-                    onClick={() => setModel(m)}
-                    className={clsx(
-                      'text-[11px] px-[10px] py-[3px] rounded-full border transition-all font-mono cursor-pointer',
-                      model === m
-                        ? 'bg-[#612BD3] text-white border-[#612BD3]'
-                        : 'bg-newBgColorInner border-newBorder text-customColor18 hover:text-textColor hover:bg-boxHover'
-                    )}
-                  >
-                    {m}
-                  </button>
-                ))}
-              </div>
+              {currentPreset.quickModels && currentPreset.quickModels.length > 0 && (
+                <div className="flex flex-wrap gap-[6px] pt-[2px]">
+                  {currentPreset.quickModels.map((m) => (
+                    <button
+                      type="button"
+                      key={m}
+                      onClick={() => setModel(m)}
+                      className={clsx(
+                        'text-[11px] px-[10px] py-[3px] rounded-full border transition-all font-mono cursor-pointer',
+                        model === m
+                          ? 'bg-[#612BD3] text-white border-[#612BD3]'
+                          : 'bg-newBgColorInner border-newBorder text-customColor18 hover:text-textColor hover:bg-boxHover'
+                      )}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Base URL Field */}

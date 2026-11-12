@@ -59,6 +59,32 @@ export class LoadToolsService {
 
   async agent() {
     const tools = await this.loadTools();
+    const aiApiKey = (
+      process.env.AI_API_KEY ||
+      process.env.OPENAI_API_KEY ||
+      'sk-placeholder'
+    ).trim();
+    const aiBaseUrl = (
+      process.env.AI_BASE_URL ||
+      process.env.OPENAI_BASE_URL ||
+      ''
+    ).trim();
+    const aiModel = (
+      process.env.AI_MODEL ||
+      process.env.OPENAI_MODEL ||
+      'gpt-4.1'
+    ).trim();
+    const aiAuthStrategy = (
+      process.env.AI_AUTH_STRATEGY ||
+      process.env.OPENAI_AUTH_STRATEGY ||
+      'bearer_token'
+    ).trim();
+
+    const headers: Record<string, string> = {};
+    if (aiAuthStrategy === 'api_key_header' && aiApiKey) {
+      headers['api-key'] = aiApiKey;
+    }
+
     return new Agent({
       id: 'postiz',
       name: 'postiz',
@@ -114,11 +140,10 @@ export class LoadToolsService {
 `;
       },
       model: createOpenAI({
-        apiKey: process.env.OPENAI_API_KEY || 'sk-placeholder',
-        ...(process.env.OPENAI_BASE_URL
-          ? { baseURL: process.env.OPENAI_BASE_URL }
-          : {}),
-      })(process.env.OPENAI_MODEL || 'gpt-4.1'),
+        apiKey: aiApiKey || 'sk-placeholder',
+        ...(aiBaseUrl ? { baseURL: aiBaseUrl } : {}),
+        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      })(aiModel),
       tools,
       memory: new Memory({
         storage: pStore,
