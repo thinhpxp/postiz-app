@@ -381,8 +381,11 @@ export const AiConfigSetup: FC<{
     [activePreset]
   );
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (
+    e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent
+  ) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
     if (authStrategy !== 'no_auth' && !apiKey.trim()) {
       toaster.show(
         t('ai_api_key_required', 'Vui lòng nhập API Key để kích hoạt AI'),
@@ -492,7 +495,7 @@ export const AiConfigSetup: FC<{
           </div>
         </div>
 
-        <form onSubmit={handleSave} className="flex flex-col gap-5">
+        <div className="flex flex-col gap-5">
           {/* Category Tabs */}
           <div>
             <div className="flex items-center gap-1.5 border-b border-newTableBorder pb-2 mb-3">
@@ -691,7 +694,8 @@ export const AiConfigSetup: FC<{
           {/* Submit Button */}
           <div className="pt-2">
             <button
-              type="submit"
+              type="button"
+              onClick={handleSave}
               disabled={isSaving}
               className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#612BD3] to-[#7B42F6] hover:opacity-95 text-white font-medium text-sm flex items-center justify-center gap-2 shadow-lg shadow-purple-500/20 transition-all cursor-pointer disabled:opacity-50"
             >
@@ -740,7 +744,7 @@ export const AiConfigSetup: FC<{
               )}
             </button>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );
@@ -775,8 +779,11 @@ export const AiConfigModal: FC<{
 
   if (!isOpen) return null;
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (
+    e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent
+  ) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
     try {
       setIsSaving(true);
       const payload: { apiKey?: string; model?: string; baseUrl?: string } = {
@@ -902,7 +909,7 @@ export const AiConfigModal: FC<{
           </button>
         </div>
 
-        <form onSubmit={handleSave} className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
           {/* Current Key Indicator & Replace */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-textColor/70 mb-1.5">
@@ -1037,7 +1044,8 @@ export const AiConfigModal: FC<{
                 {t('cancel', 'Hủy')}
               </button>
               <button
-                type="submit"
+                type="button"
+                onClick={handleSave}
                 disabled={isSaving}
                 className="text-xs px-4 py-2 rounded-lg bg-[#612BD3] hover:bg-[#5022B8] text-white font-medium transition-all shadow-md cursor-pointer disabled:opacity-50"
               >
@@ -1047,7 +1055,7 @@ export const AiConfigModal: FC<{
               </button>
             </div>
           </div>
-        </form>
+        </div>
       </div>
     </div>
   );
@@ -1117,8 +1125,11 @@ export const AiAssistantSettingsCard: FC = () => {
     [activePreset]
   );
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSave = async (
+    e?: React.FormEvent | React.MouseEvent | React.KeyboardEvent
+  ) => {
+    e?.preventDefault?.();
+    e?.stopPropagation?.();
     if (!config?.isConfigured && authStrategy !== 'no_auth' && !apiKey.trim()) {
       toaster.show(
         t('ai_api_key_required', 'Vui lòng nhập API Key để kích hoạt AI'),
@@ -1156,9 +1167,12 @@ export const AiAssistantSettingsCard: FC = () => {
       await mutate();
       setApiKey('');
       toaster.show(
-        t('ai_saved_success', 'Đã lưu và kích hoạt trợ lý AI thành công!'),
+        t('ai_saved_success', 'Đã lưu và kích hoạt trợ lý AI thành công! Đang làm mới...'),
         'success'
       );
+      setTimeout(() => {
+        window.location.reload();
+      }, 1000);
     } catch (err: any) {
       toaster.show(
         err?.message || t('ai_save_failed', 'Lỗi khi lưu cấu hình AI'),
@@ -1291,7 +1305,7 @@ export const AiAssistantSettingsCard: FC = () => {
             </span>
           </div>
         ) : (
-          <form onSubmit={handleSave} className="flex flex-col gap-[18px]">
+          <div className="flex flex-col gap-[18px]">
             {/* Category Tabs */}
             <div className="flex flex-col gap-[8px]">
               <div className="flex items-center gap-[6px] border-b border-newBorder pb-[8px] overflow-x-auto scrollbar-none">
@@ -1376,6 +1390,12 @@ export const AiAssistantSettingsCard: FC = () => {
                     type={showKey ? 'text' : 'password'}
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleSave(e);
+                      }
+                    }}
                     placeholder={
                       config?.isConfigured
                         ? t(
@@ -1447,6 +1467,12 @@ export const AiAssistantSettingsCard: FC = () => {
                 type="text"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSave(e);
+                  }
+                }}
                 placeholder="gemini-2.0-flash-lite, gpt-4.1..."
                 className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] font-mono transition-colors"
               />
@@ -1480,6 +1506,12 @@ export const AiAssistantSettingsCard: FC = () => {
                 type="text"
                 value={baseUrl}
                 onChange={(e) => setBaseUrl(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSave(e);
+                  }
+                }}
                 placeholder="https://api.openai.com/v1 (để trống nếu dùng OpenAI mặc định)"
                 className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] font-mono transition-colors"
               />
@@ -1525,7 +1557,8 @@ export const AiAssistantSettingsCard: FC = () => {
 
               <div className="flex items-center gap-[10px]">
                 <button
-                  type="submit"
+                  type="button"
+                  onClick={handleSave}
                   disabled={isSaving}
                   className="px-[18px] h-[36px] bg-[#612BD3] hover:bg-[#5520CB] text-white transition-colors rounded-[8px] text-[13px] font-[600] flex items-center gap-[6px] cursor-pointer disabled:opacity-50 shadow-sm"
                 >
@@ -1559,7 +1592,7 @@ export const AiAssistantSettingsCard: FC = () => {
                 </button>
               </div>
             </div>
-          </form>
+          </div>
         )}
       </div>
     </div>

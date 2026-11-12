@@ -143,7 +143,7 @@ export class LoadToolsService {
         apiKey: aiApiKey || 'sk-placeholder',
         ...(aiBaseUrl ? { baseURL: aiBaseUrl } : {}),
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
-      })(aiModel),
+      }).chat(aiModel),
       tools,
       memory: new Memory({
         storage: pStore,

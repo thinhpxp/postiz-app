@@ -144,12 +144,22 @@ export class CopilotController {
       authStrategy?: string;
     }
   ) {
+    Logger.log(
+      `Saving AI configuration: model=${body.model}, baseUrl=${body.baseUrl}, authStrategy=${body.authStrategy}, hasKey=${!!body.apiKey}`
+    );
+
     const isAdmin =
       !!user?.isSuperAdmin ||
       (organization as any)?.users?.[0]?.role === 'SUPERADMIN' ||
-      (organization as any)?.users?.[0]?.role === 'ADMIN';
+      (organization as any)?.users?.[0]?.role === 'ADMIN' ||
+      (organization as any)?.users?.some?.(
+        (u: any) => u.role === 'SUPERADMIN' || u.role === 'ADMIN'
+      );
 
     if (!isAdmin) {
+      Logger.warn(
+        `User ${user?.id} attempted to save AI config without admin permissions`
+      );
       throw new HttpException(
         'Only administrators can configure AI settings',
         HttpStatus.FORBIDDEN
