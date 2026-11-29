@@ -37,15 +37,15 @@ ALWAYS call this tool BEFORE calling approveAction or integrationSchedulePostToo
           .int()
           .min(0)
           .max(365)
-          .optional()
+          .nullish()
           .describe(
-            'Relative days from today in user local timezone: 0 = today, 1 = tomorrow ("ngày mai"), 2 = day after tomorrow ("ngày kia"), 7 = next week. Prefer this for relative date requests.'
+            'Relative days from today in user local timezone: 0 = today, 1 = tomorrow ("ngày mai"), 2 = day after tomorrow ("ngày kia"), 7 = next week. Always use this for relative date requests and leave localDate null.'
           ),
         localDate: z
           .string()
-          .optional()
+          .nullish()
           .describe(
-            'Optional explicit local calendar date in "YYYY-MM-DD" format. Use ONLY when the user specifies an explicit calendar date instead of relative days.'
+            'Explicit calendar date "YYYY-MM-DD". ONLY pass when dayOffset is NOT applicable (user named an exact date like "05/12/2026"). Leave null/omitted when dayOffset is set.'
           ),
         localTime: z
           .string()
@@ -109,7 +109,22 @@ ALWAYS call this tool BEFORE calling approveAction or integrationSchedulePostToo
         let targetD: number;
         let targetDateStr: string;
 
-        if (inputData.localDate && inputData.localDate.trim()) {
+        // Always prefer dayOffset when provided so LLM date guesswork on localDate cannot override "tomorrow" / relative offsets.
+        if (
+          typeof inputData.dayOffset === 'number' &&
+          Number.isFinite(inputData.dayOffset)
+        ) {
+          const added = addCalendarDays(
+            nowWall.year,
+            nowWall.month,
+            nowWall.day,
+            Math.trunc(inputData.dayOffset)
+          );
+          targetY = added.year;
+          targetM = added.month;
+          targetD = added.day;
+          targetDateStr = added.date;
+        } else if (inputData.localDate && inputData.localDate.trim()) {
           const dm = inputData.localDate
             .trim()
             .match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -128,12 +143,11 @@ ALWAYS call this tool BEFORE calling approveAction or integrationSchedulePostToo
           targetD = Number(dm[3]);
           targetDateStr = inputData.localDate.trim();
         } else {
-          const offsetDays = inputData.dayOffset ?? 0;
           const added = addCalendarDays(
             nowWall.year,
             nowWall.month,
             nowWall.day,
-            offsetDays
+            0
           );
           targetY = added.year;
           targetM = added.month;
