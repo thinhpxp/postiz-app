@@ -69,3 +69,4 @@ Khi thực hiện sửa đổi logic hoặc giao diện:
    > Tuyệt đối không dùng cờ `--pause=false` (đã bị Docker deprecate và vẫn kích hoạt pause khiến ngắt kết nối SSH). Luôn dùng cờ `--no-pause`.
 3. **Dọn dẹp tệp rác**:
    - Xóa các bản backup tạm `.tar.gz` hoặc tệp log thử nghiệm thừa trong container để tránh phình dung lượng image.
+
