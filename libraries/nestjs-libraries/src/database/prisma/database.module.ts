@@ -33,6 +33,8 @@ import { WebhooksRepository } from '@gitroom/nestjs-libraries/database/prisma/we
 import { WebhooksService } from '@gitroom/nestjs-libraries/database/prisma/webhooks/webhooks.service';
 import { SignatureRepository } from '@gitroom/nestjs-libraries/database/prisma/signatures/signature.repository';
 import { SignatureService } from '@gitroom/nestjs-libraries/database/prisma/signatures/signature.service';
+import { UtmPresetRepository } from '@gitroom/nestjs-libraries/database/prisma/utm-presets/utm-preset.repository';
+import { UtmPresetService } from '@gitroom/nestjs-libraries/database/prisma/utm-presets/utm-preset.service';
 import { AutopostRepository } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.repository';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
 import { SetsService } from '@gitroom/nestjs-libraries/database/prisma/sets/sets.service';
@@ -52,6 +54,8 @@ import { AdminStatsRepository } from '@gitroom/nestjs-libraries/database/prisma/
 import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/admin-stats/admin-stats.service';
 import { PlatformConfigRepository } from '@gitroom/nestjs-libraries/database/prisma/platform-config/platform.config.repository';
 import { PlatformConfigService } from '@gitroom/nestjs-libraries/database/prisma/platform-config/platform.config.service';
+import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.repository';
+import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
 
 @Global()
 @Module({
@@ -83,6 +87,8 @@ import { PlatformConfigService } from '@gitroom/nestjs-libraries/database/prisma
     AutopostRepository,
     AutopostService,
     SignatureService,
+    UtmPresetRepository,
+    UtmPresetService,
     MediaService,
     MediaRepository,
     AgenciesService,
@@ -113,6 +119,8 @@ import { PlatformConfigService } from '@gitroom/nestjs-libraries/database/prisma
     AdminStatsService,
     PlatformConfigRepository,
     PlatformConfigService,
+    BrandMemoryRepository,
+    BrandMemoryService,
   ],
   get exports() {
     return this.providers;

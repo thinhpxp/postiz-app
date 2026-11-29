@@ -11,6 +11,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 import { AiAssistantSettingsCard } from '@gitroom/frontend/components/agents/ai.config.component';
+import { BrandMemorySettingsCard } from '@gitroom/frontend/components/agents/brand-memory.component';
 import clsx from 'clsx';
 
 // Remote clients can't set headers, they get a URL to paste (hint = where)
@@ -941,6 +942,9 @@ export const PublicComponent = () => {
 
       {/* AI Assistant / Copilot Provider Configuration */}
       <AiAssistantSettingsCard />
+
+      {/* Brand / Workspace Memory Configuration */}
+      <BrandMemorySettingsCard />
 
       {/* Postiz API Key & MCP Server / CLI for External Agents */}
       <PublicApiContent />

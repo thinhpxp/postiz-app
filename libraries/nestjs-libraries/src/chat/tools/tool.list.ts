@@ -20,6 +20,9 @@ import { DeletePostTool } from '@gitroom/nestjs-libraries/chat/tools/delete.post
 import { UploadWidgetTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.tool';
 import { UploadWidgetTicketTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.ticket.tool';
 import { UploadWidgetStatusTool } from '@gitroom/nestjs-libraries/chat/tools/upload.widget.status.tool';
+import { WebBrowseTool } from '@gitroom/nestjs-libraries/chat/tools/web.browse.tool';
+import { ReadBrandMemoryTool } from '@gitroom/nestjs-libraries/chat/tools/read.brand.memory.tool';
+import { SaveBrandMemoryTool } from '@gitroom/nestjs-libraries/chat/tools/save.brand.memory.tool';
 
 export const toolList = [
   IntegrationListTool,
@@ -44,4 +47,7 @@ export const toolList = [
   UploadWidgetTool,
   UploadWidgetTicketTool,
   UploadWidgetStatusTool,
+  WebBrowseTool,
+  ReadBrandMemoryTool,
+  SaveBrandMemoryTool,
 ];

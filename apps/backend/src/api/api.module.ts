@@ -34,6 +34,7 @@ import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { ShortLinkService } from '@gitroom/nestjs-libraries/short-linking/short.link.service';
 import { WebhookController } from '@gitroom/backend/api/routes/webhooks.controller';
 import { SignatureController } from '@gitroom/backend/api/routes/signature.controller';
+import { UtmPresetController } from '@gitroom/backend/api/routes/utm-preset.controller';
 import { AutopostController } from '@gitroom/backend/api/routes/autopost.controller';
 import { SetsController } from '@gitroom/backend/api/routes/sets.controller';
 import { ThirdPartyController } from '@gitroom/backend/api/routes/third-party.controller';
@@ -49,6 +50,7 @@ import {
 import { AnnouncementsController } from '@gitroom/backend/api/routes/announcements.controller';
 import { AdminController } from '@gitroom/backend/api/routes/admin.controller';
 import { PlatformConfigController } from '@gitroom/backend/api/routes/platform-config.controller';
+import { BrandMemoryController } from '@gitroom/backend/api/routes/brand-memory.controller';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
 import { GithubProvider } from '@gitroom/backend/services/auth/providers/github.provider';
 import { GoogleProvider } from '@gitroom/backend/services/auth/providers/google.provider';
@@ -71,6 +73,7 @@ const authenticatedController = [
   CopilotController,
   WebhookController,
   SignatureController,
+  UtmPresetController,
   AutopostController,
   SetsController,
   ThirdPartyController,
@@ -80,6 +83,7 @@ const authenticatedController = [
   AnnouncementsController,
   AdminController,
   PlatformConfigController,
+  BrandMemoryController,
 ];
 @Module({
   imports: [UploadModule],

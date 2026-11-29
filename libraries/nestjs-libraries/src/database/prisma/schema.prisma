@@ -37,6 +37,8 @@ model Organization {
   submittedPost       Post[]               @relation("submittedForOrg")
   sets                Sets[]
   signatures          Signatures[]
+  utmPresets          UtmPresets[]
+  brandMemories       BrandMemory[]
   subscription        Subscription?
   tags                Tags[]
   thirdParty          ThirdParty[]
@@ -423,6 +425,39 @@ model Signatures {
   @@index([createdAt])
   @@index([organizationId])
   @@index([deletedAt])
+}
+
+model UtmPresets {
+  id                 String       @id @default(uuid())
+  organizationId     String
+  name               String
+  channelId          String?
+  utmSource          String
+  utmMedium          String
+  utmCampaignDefault String?
+  isDefault          Boolean      @default(false)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  deletedAt          DateTime?
+  organization       Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([createdAt])
+  @@index([organizationId])
+  @@index([channelId])
+  @@index([deletedAt])
+}
+
+model BrandMemory {
+  id             String       @id @default(uuid())
+  organizationId String
+  topic          String
+  content        String       @db.Text
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, topic])
+  @@index([organizationId])
 }
 
 model Comments {

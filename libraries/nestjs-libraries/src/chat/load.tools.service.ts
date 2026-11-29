@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { Agent } from '@mastra/core/agent';
 import { createOpenAI } from '@ai-sdk/openai';
+import { geminiCompatFetch } from '@gitroom/nestjs-libraries/chat/gemini.compat.fetch';
 import { Memory } from '@mastra/memory';
 import { pStore } from '@gitroom/nestjs-libraries/chat/mastra.store';
 import { array, object, string } from 'zod';
 import { ModuleRef } from '@nestjs/core';
 import { toolList } from '@gitroom/nestjs-libraries/chat/tools/tool.list';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
+import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
 import dayjs from 'dayjs';
 
 export const AgentState = object({
@@ -20,7 +22,10 @@ const renderArray = (list: string[], show: boolean) => {
 
 @Injectable()
 export class LoadToolsService {
-  constructor(private _moduleRef: ModuleRef) {}
+  constructor(
+    private _moduleRef: ModuleRef,
+    private _brandMemoryService: BrandMemoryService
+  ) {}
 
   async loadTools(mcpOnly = false) {
     return (
@@ -90,13 +95,57 @@ export class LoadToolsService {
       name: 'postiz',
       description:
         'Agent that helps schedule and list social media posts for users',
-      instructions: ({ requestContext }) => {
+      instructions: async ({ requestContext }) => {
         const ui: string = requestContext.get('ui' as never);
+        let organizationId = '';
+        try {
+          const orgRaw = requestContext.get('organization' as never) as string;
+          if (orgRaw) {
+            organizationId = JSON.parse(orgRaw)?.id || '';
+          }
+        } catch {
+          organizationId = '';
+        }
+
+        let brandContext = '';
+        if (organizationId) {
+          try {
+            const memories = await this._brandMemoryService.getAllByOrgId(
+              organizationId
+            );
+            const coreMemory = memories.find((m) => m.topic === 'core');
+            const extraTopics = memories
+              .filter((m) => m.topic !== 'core' && m.content?.trim())
+              .map((m) => m.topic);
+
+            if (coreMemory?.content?.trim() || extraTopics.length > 0) {
+              const parts: string[] = [];
+              if (coreMemory?.content?.trim()) {
+                parts.push(coreMemory.content.trim());
+              }
+              if (extraTopics.length > 0) {
+                parts.push(
+                  `Available secondary Brand Memory topics (call readBrandMemoryTool with topic name when relevant): ${extraTopics.join(', ')}`
+                );
+              }
+              brandContext = `
+      <brand_context>
+${parts.join('\n\n')}
+      </brand_context>`;
+            }
+          } catch {
+            brandContext = '';
+          }
+        }
+
         return `
       Global information:
         - Date (UTC): ${dayjs().format('YYYY-MM-DD HH:mm:ss')}
+      ${brandContext}
 
       You are an agent that helps manage and schedule social media posts for users, you can:
+        - Read public web pages / landing pages / articles from URLs (webBrowseTool)
+        - Read and remember persistent Brand Memory for this workspace (readBrandMemoryTool, saveBrandMemoryTool)
         - Schedule posts into the future, or now, adding texts, images and videos
         - List the posts scheduled between two dates (postsListTool)
         - Update the settings of a scheduled post or draft that was not published yet (postSettingsTool)
@@ -130,6 +179,9 @@ export class LoadToolsService {
       - To delete a post, first find it with postsListTool, then use deletePostTool with the post's id. It deletes the post on that one channel (with its comments) - when the same post was created for several channels, ask the user which channels to delete it from and call deletePostTool once per post id. A repeating post is listed once per repetition with the same id - deleting it deletes all the repetitions. Deleting a published post only removes it from Postiz, it stays live on the social network. Deletion cannot be undone, so show the user which post will be deleted (channel, date and text), mention the two cases above when they apply, and get their confirmation first.
       - Between tools, we will reference things like: [output:name] and [input:name] to set the information right.
       - When outputting a date for the user, make sure it's human readable with time
+      - When the user shares a webpage/article/product link to summarize, research, or turn into social posts, call webBrowseTool to fetch its actual content (if it returns browser_busy, tell the user the shared browser is busy and retry shortly).
+      - Always write content matching the workspace's <brand_context> (tone, audience, products, rules) when present. If you need deeper details from secondary topics (such as "products", "tone", "hashtags", "competitors"), call readBrandMemoryTool.
+      - When the user asks you to permanently remember brand rules, products, voice, or preferences, call saveBrandMemoryTool (prefer mode="append" when adding to existing notes, and never store API keys or secrets).
       - The content of the post, HTML, Each line must be wrapped in <p> here is the possible tags: h1, h2, h3, u, strong, li, ul, p (you can\'t have u and strong together), don't use a "code" box
       ${renderArray(
         [
@@ -143,12 +195,13 @@ export class LoadToolsService {
         apiKey: aiApiKey || 'sk-placeholder',
         ...(aiBaseUrl ? { baseURL: aiBaseUrl } : {}),
         ...(Object.keys(headers).length > 0 ? { headers } : {}),
+        fetch: geminiCompatFetch as any,
       }).chat(aiModel),
       tools,
       memory: new Memory({
         storage: pStore,
         options: {
-          generateTitle: true,
+          generateTitle: false,
           workingMemory: {
             enabled: true,
             schema: AgentState,
