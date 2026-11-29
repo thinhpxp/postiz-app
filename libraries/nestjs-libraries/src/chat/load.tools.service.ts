@@ -9,6 +9,14 @@ import { ModuleRef } from '@nestjs/core';
 import { toolList } from '@gitroom/nestjs-libraries/chat/tools/tool.list';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
+import {
+  addCalendarDays,
+  formatOffsetLabel,
+  getTimezoneOffsetMinutes,
+  getWallClockParts,
+  sanitizeTimezone,
+  wallTimeInZoneToUtcDate,
+} from '@gitroom/nestjs-libraries/chat/timezone.helper';
 
 export const AgentState = object({
   proverbs: array(string()).default([]),
@@ -19,73 +27,62 @@ const renderArray = (list: string[], show: boolean) => {
   return list.map((p) => `- ${p}`).join('\n');
 };
 
-const formatTimeContext = (rawTimezone?: string): string => {
-  let tz = (rawTimezone || '').trim() || 'UTC';
-  try {
-    Intl.DateTimeFormat('en-US', { timeZone: tz });
-  } catch {
-    tz = 'UTC';
-  }
-
+const formatTimeContext = (rawTimezone?: string) => {
+  const tz = sanitizeTimezone(rawTimezone);
   const now = new Date();
-  const formatWall = (d: Date, zone: string) => {
-    const parts: Record<string, string> = {};
-    for (const p of new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      hourCycle: 'h23',
-      weekday: 'long',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).formatToParts(d)) {
-      parts[p.type] = p.value;
-    }
-    return {
-      date: `${parts.year}-${parts.month}-${parts.day}`,
-      time: `${parts.hour}:${parts.minute}:${parts.second}`,
-      weekday: parts.weekday,
-    };
-  };
-
-  const localNow = formatWall(now, tz);
-  const localTomorrow = formatWall(
-    new Date(now.getTime() + 24 * 60 * 60 * 1000),
-    tz
+  const localNow = getWallClockParts(now, tz);
+  const tmr = addCalendarDays(localNow.year, localNow.month, localNow.day, 1);
+  const dayAfter = addCalendarDays(
+    localNow.year,
+    localNow.month,
+    localNow.day,
+    2
   );
-  const localWallUtcMs = Date.UTC(
-    Number(localNow.date.slice(0, 4)),
-    Number(localNow.date.slice(5, 7)) - 1,
-    Number(localNow.date.slice(8, 10)),
-    Number(localNow.time.slice(0, 2)),
-    Number(localNow.time.slice(3, 5)),
-    Number(localNow.time.slice(6, 8))
-  );
-  const offsetMins = Math.round(
-    (localWallUtcMs - Math.floor(now.getTime() / 1000) * 1000) / 60000
-  );
-  const sign = offsetMins >= 0 ? '+' : '-';
-  const absMins = Math.abs(offsetMins);
-  const offsetStr = `UTC${sign}${String(Math.floor(absMins / 60)).padStart(
-    2,
-    '0'
-  )}:${String(absMins % 60).padStart(2, '0')}`;
+  const offsetMins = getTimezoneOffsetMinutes(now.getTime(), tz);
+  const offsetStr = formatOffsetLabel(offsetMins);
   const currentUtcIso = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-  return `<time_context>
+  const tmr0715Utc = wallTimeInZoneToUtcDate({
+    year: tmr.year,
+    month: tmr.month,
+    day: tmr.day,
+    hour: 7,
+    minute: 15,
+    timeZone: tz,
+  })
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z');
+  const tmr0900Utc = wallTimeInZoneToUtcDate({
+    year: tmr.year,
+    month: tmr.month,
+    day: tmr.day,
+    hour: 9,
+    minute: 0,
+    timeZone: tz,
+  })
+    .toISOString()
+    .replace(/\.\d{3}Z$/, 'Z');
+
+  return {
+    tz,
+    localNowStr: `${localNow.date} ${localNow.time}`,
+    tomorrowStr: tmr.date,
+    offsetStr,
+    block: `<time_context>
         - User Timezone: ${tz} (${offsetStr})
-        - Current Local Time: ${localNow.date} ${localNow.time} (${localNow.weekday})
-        - Tomorrow Local Date: ${localTomorrow.date} (${localTomorrow.weekday})
+        - Current Local Time (dayOffset=0): ${localNow.date} ${localNow.time} (${localNow.weekday})
+        - Tomorrow Local Date (dayOffset=1): ${tmr.date} (07:15 local = ${tmr0715Utc} | 09:00 local = ${tmr0900Utc})
+        - Day After Tomorrow (dayOffset=2): ${dayAfter.date}
         - Current UTC Time: ${currentUtcIso}
         - Scheduling Date Rules (CRITICAL):
-          1. ALL "date" values passed to integrationSchedulePostTool MUST be UTC ISO-8601 ending in "Z". Convert local time from ${tz} (${offsetStr}) to UTC accurately.
-          2. NEVER copy publication/event dates from web articles as the scheduled publish date.
-          3. For type="schedule", the date MUST be strictly in the future relative to Current UTC Time (${currentUtcIso}).
-          4. When calling approveAction for scheduling, ALWAYS pass BOTH scheduledDateUtc (UTC ISO-8601 ending in "Z") and scheduledTime (explicit local date+time + timezone).
+          1. ALWAYS call resolveScheduleTimeTool({ dayOffset, localTime }) or resolveScheduleTimeTool({ localDate, localTime }) FIRST whenever scheduling for any date/time (e.g. "7h15 sáng mai" -> dayOffset=1, localTime="07:15"; "9h sáng mai" -> dayOffset=1, localTime="09:00") — NEVER compute schedule UTC timestamps mentally!
+          2. Copy the exact "scheduledDateUtc" and "scheduledTime" returned by resolveScheduleTimeTool verbatim into approveAction and integrationSchedulePostTool.
+          3. NEVER copy publication/event dates from web articles as the scheduled publish date.
+          4. For type="schedule", the date MUST be strictly in the future relative to Current UTC Time (${currentUtcIso}).
           5. If approveAction returns "userSelectedScheduleUtc", pass that exact UTC string verbatim as "date" in integrationSchedulePostTool.
-      </time_context>`;
+      </time_context>`,
+    anchor: `<time_anchor>Current local (${tz}, ${offsetStr}): ${localNow.date} ${localNow.time} | Tomorrow: ${tmr.date}. Always call resolveScheduleTimeTool BEFORE approveAction or integrationSchedulePostTool when scheduling.</time_anchor>`,
+  };
 };
 
 @Injectable()
@@ -311,8 +308,10 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
         - If approveAction returns approved=false, do NOT execute the write tool; acknowledge the rejection and follow the user's feedback.
       </approval_policy>`;
 
+        const timeCtx = formatTimeContext(timezone);
+
         return `
-      ${formatTimeContext(timezone)}
+      ${timeCtx.block}
       ${brandContext}
       ${approvalPolicyBlock}
 
@@ -321,6 +320,7 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
       [1. RESEARCH GROUP — Read-only context & inspection]
         - integrationListTool / groupListTool: inspect connected channels and customer groups.
         - readBrandMemoryTool: read specific Brand Profiles or topics (or check available brands).
+        - resolveScheduleTimeTool: deterministically convert relative or local schedule times ("7h15 sáng mai", "9h sáng mai", "20h tối nay", or "YYYY-MM-DD" + "HH:mm") into exact UTC ISO-8601. ALWAYS call this BEFORE approveAction or integrationSchedulePostTool when scheduling.
         - webBrowseTool: read public web pages, articles, or product landing URLs shared by the user (if it returns "browser_busy", explain briefly and retry shortly).
         - postsListTool: list existing drafts, scheduled, published, or errored posts in a UTC date range.
         - mediaListTool: search uploaded images/videos by filename so you can reuse existing media paths without re-uploading.
@@ -338,7 +338,7 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
         - saveBrandMemoryTool: save/append persistent rules, products, tone, hashtags, or competitor notes into the active or named Brand Profile (secrets/API keys are auto-redacted; never store keys).
 
       Recommended Execution Pipeline (Research → Create → Approve → Execute):
-      1. RESEARCH: Inspect channels/media/existing posts, browse any user-provided URLs with webBrowseTool, and honor <brand_context> (or call readBrandMemoryTool with brand="<slug>" if the user names a different Brand Profile).
+      1. RESEARCH: Inspect channels/media/existing posts, browse any user-provided URLs with webBrowseTool, honor <brand_context> (or call readBrandMemoryTool with brand="<slug>" if the user names a different Brand Profile), and when scheduling, call resolveScheduleTimeTool to compute exact future UTC & local timestamps.
       2. CREATE: Always call the platform's integrationSchema tool before scheduling, verify character limits / format / thread vs comment rules, and prepare clean copy + media.
          - Say "channels" instead of "integrations" when talking to the user.
          - Thread/Comment behavior: for Threads, Bluesky, and X, additional items in postsAndComments become thread posts; for LinkedIn and Facebook, additional items become comments. If a platform supports threads, ask whether the user prefers a thread or a single long post (for X without Premium, do not suggest long posts).
@@ -351,6 +351,7 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
         ],
         isUiSession
       )}
+      ${timeCtx.anchor}
 `;
       },
       model: createOpenAI({

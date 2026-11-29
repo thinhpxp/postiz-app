@@ -23,6 +23,7 @@ import { UploadWidgetStatusTool } from '@gitroom/nestjs-libraries/chat/tools/upl
 import { WebBrowseTool } from '@gitroom/nestjs-libraries/chat/tools/web.browse.tool';
 import { ReadBrandMemoryTool } from '@gitroom/nestjs-libraries/chat/tools/read.brand.memory.tool';
 import { SaveBrandMemoryTool } from '@gitroom/nestjs-libraries/chat/tools/save.brand.memory.tool';
+import { ResolveScheduleTimeTool } from '@gitroom/nestjs-libraries/chat/tools/resolve.schedule.time.tool';
 
 export const toolList = [
   IntegrationListTool,
@@ -50,4 +51,5 @@ export const toolList = [
   WebBrowseTool,
   ReadBrandMemoryTool,
   SaveBrandMemoryTool,
+  ResolveScheduleTimeTool,
 ];

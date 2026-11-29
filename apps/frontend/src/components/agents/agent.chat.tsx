@@ -108,7 +108,16 @@ export const AgentChat: FC = () => {
     return 'auto';
   }, [brandMode, autoMatchedBrand, brands]);
 
-  const userTimezone = useMemo(() => getTimezone(), []);
+  const [userTimezone, setUserTimezone] = useState<string>(() =>
+    typeof window !== 'undefined' ? getTimezone() : 'UTC'
+  );
+
+  useEffect(() => {
+    const detected = getTimezone();
+    if (detected && detected !== userTimezone) {
+      setUserTimezone(detected);
+    }
+  }, []);
 
   const copilotProperties = useMemo(
     () => ({
@@ -582,7 +591,21 @@ export const Hooks: FC = () => {
         name: 'scheduledDateUtc',
         type: 'string',
         description:
-          'Proposed scheduled datetime in UTC ISO-8601 ending in Z (e.g. "2026-11-30T00:15:00Z"). REQUIRED when actionType is schedule_post.',
+          'Exact scheduled datetime in UTC ISO-8601 ending in Z returned by resolveScheduleTimeTool (e.g. "2026-11-30T00:15:00.000Z"). REQUIRED when actionType is schedule_post.',
+        required: false,
+      },
+      {
+        name: 'dayOffset',
+        type: 'number',
+        description:
+          'Optional relative day offset from today (0 = today, 1 = tomorrow, 2 = day after tomorrow) when user requested a relative date',
+        required: false,
+      },
+      {
+        name: 'localTime24h',
+        type: 'string',
+        description:
+          'Optional 24-hour local clock time "HH:mm" (e.g. "07:15", "09:00") requested by user',
         required: false,
       },
       {
@@ -607,6 +630,10 @@ export const Hooks: FC = () => {
 };
 
 const TOOL_TO_STAGE: Record<string, { label: string; colorClass: string }> = {
+  resolveScheduleTimeTool: {
+    label: 'Tính lịch đăng',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
   webBrowseTool: {
     label: 'Nghiên cứu Web',
     colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
@@ -828,34 +855,75 @@ const ApprovalCard: FC<{
         ? args.scheduledDateUtc.trim()
         : '';
 
-    if (
+    const isValidUtc =
       rawUtc &&
       /(Z|[+-]\d{2}:?\d{2})$/i.test(rawUtc) &&
-      !Number.isNaN(Date.parse(rawUtc))
+      !Number.isNaN(Date.parse(rawUtc));
+    const parsedUtcTs = isValidUtc ? Date.parse(rawUtc) : NaN;
+
+    if (
+      isValidUtc &&
+      !(actionType === 'schedule_post' && parsedUtcTs <= Date.now() + 30_000)
     ) {
-      const ts = Date.parse(rawUtc);
-      if (actionType === 'schedule_post' && ts <= Date.now() + 30_000) {
+      setAiDateWarning(null);
+      setLocalDateTime(fromUtc(rawUtc).format('YYYY-MM-DDTHH:mm'));
+      return;
+    }
+
+    // Deterministic client fallback if AI passed dayOffset + localTime24h cleanly
+    const offsetRaw =
+      typeof args?.dayOffset === 'number'
+        ? args.dayOffset
+        : typeof args?.dayOffset === 'string' && args.dayOffset.trim() !== ''
+        ? Number(args.dayOffset)
+        : NaN;
+    const timeMatch =
+      typeof args?.localTime24h === 'string'
+        ? args.localTime24h.trim().match(/^(\d{1,2}):(\d{2})$/)
+        : null;
+
+    if (
+      !Number.isNaN(offsetRaw) &&
+      offsetRaw >= 0 &&
+      offsetRaw <= 365 &&
+      timeMatch
+    ) {
+      const h = Number(timeMatch[1]);
+      const m = Number(timeMatch[2]);
+      if (h >= 0 && h <= 23 && m >= 0 && m <= 59) {
+        const candidateStr = `${newDayjs()
+          .add(Math.floor(offsetRaw), 'day')
+          .format('YYYY-MM-DD')}T${String(h).padStart(2, '0')}:${String(
+          m
+        ).padStart(2, '0')}`;
+        const candidateParsed = newDayjs(candidateStr);
+        if (
+          candidateParsed.isValid() &&
+          candidateParsed.toDate().getTime() > Date.now() + 30_000
+        ) {
+          setAiDateWarning(null);
+          setLocalDateTime(candidateStr);
+          return;
+        }
+      }
+    }
+
+    if (status === 'executing' && actionType === 'schedule_post') {
+      if (isValidUtc && parsedUtcTs <= Date.now() + 30_000) {
         setAiDateWarning(
           `Thời điểm AI đề xuất (${fromUtc(rawUtc).format(
             'DD/MM/YYYY HH:mm'
           )}) nằm trong quá khứ — vui lòng chọn lại thời gian bên dưới.`
         );
-        setLocalDateTime('');
       } else {
-        setAiDateWarning(null);
-        setLocalDateTime(fromUtc(rawUtc).format('YYYY-MM-DDTHH:mm'));
+        setAiDateWarning(
+          args?.scheduledTime
+            ? `AI chỉ ghi "${String(
+                args.scheduledTime
+              )}" chưa có mốc ngày giờ chuẩn — hãy chọn chính xác lịch đăng bên dưới.`
+            : 'Vui lòng chọn ngày và giờ lên lịch trước khi bấm duyệt.'
+        );
       }
-      return;
-    }
-
-    if (status === 'executing' && actionType === 'schedule_post') {
-      setAiDateWarning(
-        args?.scheduledTime
-          ? `AI chỉ ghi "${String(
-              args.scheduledTime
-            )}" chưa có mốc ngày giờ chuẩn — hãy chọn chính xác lịch đăng bên dưới.`
-          : 'Vui lòng chọn ngày và giờ lên lịch trước khi bấm duyệt.'
-      );
       setLocalDateTime('');
     }
   }, [
@@ -864,6 +932,8 @@ const ApprovalCard: FC<{
     decision,
     args?.scheduledDateUtc,
     args?.scheduledTime,
+    args?.dayOffset,
+    args?.localTime24h,
     actionType,
     status,
   ]);

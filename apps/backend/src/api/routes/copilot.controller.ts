@@ -35,6 +35,7 @@ import {
   AiApprovalMode,
   normalizeApprovalMode,
 } from '@gitroom/nestjs-libraries/chat/approval.helper';
+import { sanitizeTimezone } from '@gitroom/nestjs-libraries/chat/timezone.helper';
 import OpenAI from 'openai';
 
 export type ChannelsContext = {
@@ -45,17 +46,6 @@ export type ChannelsContext = {
   approvalMode?: AiApprovalMode;
   timezone?: string;
   approvedScheduleUtc?: string;
-};
-
-const sanitizeTimezone = (raw?: string): string => {
-  const candidate = typeof raw === 'string' ? raw.trim() : '';
-  if (!candidate) return 'UTC';
-  try {
-    Intl.DateTimeFormat('en-US', { timeZone: candidate });
-    return candidate;
-  } catch {
-    return 'UTC';
-  }
 };
 
 const extractLatestApprovedScheduleUtc = (reqBody: any): string | undefined => {
