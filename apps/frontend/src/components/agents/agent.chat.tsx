@@ -36,7 +36,11 @@ import {
 } from '@copilotkit/runtime-client-gql';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import dayjs from 'dayjs';
-import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
+import {
+  fromUtc,
+  getTimezone,
+  newDayjs,
+} from '@gitroom/frontend/components/layout/set.timezone';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { ExistingDataContextProvider } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -104,12 +108,15 @@ export const AgentChat: FC = () => {
     return 'auto';
   }, [brandMode, autoMatchedBrand, brands]);
 
+  const userTimezone = useMemo(() => getTimezone(), []);
+
   const copilotProperties = useMemo(
     () => ({
       integrations: properties,
       brandProfileId: effectiveBrandId,
+      timezone: userTimezone,
     }),
-    [properties, effectiveBrandId]
+    [properties, effectiveBrandId, userTimezone]
   );
 
   const {
@@ -572,6 +579,13 @@ export const Hooks: FC = () => {
         required: false,
       },
       {
+        name: 'scheduledDateUtc',
+        type: 'string',
+        description:
+          'Proposed scheduled datetime in UTC ISO-8601 ending in Z (e.g. "2026-11-30T00:15:00Z"). REQUIRED when actionType is schedule_post.',
+        required: false,
+      },
+      {
         name: 'contentPreview',
         type: 'string',
         description: 'Preview excerpt of post copy, settings diff, or memory note',
@@ -780,8 +794,15 @@ const ApprovalCard: FC<{
   const [decision, setDecision] = useState<'approved' | 'rejected' | null>(
     null
   );
+  const [localDateTime, setLocalDateTime] = useState('');
+  const [userEditedTime, setUserEditedTime] = useState(false);
+  const [aiDateWarning, setAiDateWarning] = useState<string | null>(null);
 
+  const tzName = useMemo(() => getTimezone(), []);
   const actionType = String(args?.actionType || 'schedule_post');
+  const supportsTimePicker =
+    actionType === 'schedule_post' || Boolean(args?.scheduledDateUtc);
+
   const meta = ACTION_LABELS[actionType] || {
     label: 'Xác nhận thao tác',
     badgeClass: 'bg-[#612BD3]/15 text-[#9B6BFF] border-[#612BD3]/30',
@@ -800,9 +821,115 @@ const ApprovalCard: FC<{
         .filter(Boolean)
     : [];
 
+  useEffect(() => {
+    if (!supportsTimePicker || userEditedTime || decision) return;
+    const rawUtc =
+      typeof args?.scheduledDateUtc === 'string'
+        ? args.scheduledDateUtc.trim()
+        : '';
+
+    if (
+      rawUtc &&
+      /(Z|[+-]\d{2}:?\d{2})$/i.test(rawUtc) &&
+      !Number.isNaN(Date.parse(rawUtc))
+    ) {
+      const ts = Date.parse(rawUtc);
+      if (actionType === 'schedule_post' && ts <= Date.now() + 30_000) {
+        setAiDateWarning(
+          `Thời điểm AI đề xuất (${fromUtc(rawUtc).format(
+            'DD/MM/YYYY HH:mm'
+          )}) nằm trong quá khứ — vui lòng chọn lại thời gian bên dưới.`
+        );
+        setLocalDateTime('');
+      } else {
+        setAiDateWarning(null);
+        setLocalDateTime(fromUtc(rawUtc).format('YYYY-MM-DDTHH:mm'));
+      }
+      return;
+    }
+
+    if (status === 'executing' && actionType === 'schedule_post') {
+      setAiDateWarning(
+        args?.scheduledTime
+          ? `AI chỉ ghi "${String(
+              args.scheduledTime
+            )}" chưa có mốc ngày giờ chuẩn — hãy chọn chính xác lịch đăng bên dưới.`
+          : 'Vui lòng chọn ngày và giờ lên lịch trước khi bấm duyệt.'
+      );
+      setLocalDateTime('');
+    }
+  }, [
+    supportsTimePicker,
+    userEditedTime,
+    decision,
+    args?.scheduledDateUtc,
+    args?.scheduledTime,
+    actionType,
+    status,
+  ]);
+
+  const pickedSchedule = useMemo(() => {
+    if (!supportsTimePicker || !localDateTime) {
+      return { valid: false, utcIso: '', localLabel: '', isPast: false };
+    }
+    const parsed = newDayjs(localDateTime);
+    if (!parsed.isValid()) {
+      return { valid: false, utcIso: '', localLabel: '', isPast: false };
+    }
+    const utcDate = parsed.toDate();
+    const isPast = utcDate.getTime() <= Date.now() + 30_000;
+    return {
+      valid: true,
+      utcIso: utcDate.toISOString(),
+      localLabel: `${parsed.format('DD/MM/YYYY HH:mm')} (${tzName})`,
+      isPast,
+    };
+  }, [supportsTimePicker, localDateTime, tzName]);
+
+  const applyPreset = (
+    kind: 'plus1h' | 'tmr0715' | 'tmr0900' | 'tmr2000'
+  ) => {
+    const nowLocal = newDayjs();
+    let nextLocalStr = '';
+    if (kind === 'plus1h') {
+      nextLocalStr = nowLocal.add(1, 'hour').format('YYYY-MM-DDTHH:mm');
+    } else {
+      const tmrDate = nowLocal.add(1, 'day').format('YYYY-MM-DD');
+      const hm =
+        kind === 'tmr0715'
+          ? '07:15'
+          : kind === 'tmr0900'
+          ? '09:00'
+          : '20:00';
+      nextLocalStr = `${tmrDate}T${hm}`;
+    }
+    setUserEditedTime(true);
+    setAiDateWarning(null);
+    setLocalDateTime(nextLocalStr);
+  };
+
+  const canApprove = !(
+    actionType === 'schedule_post' &&
+    (!pickedSchedule.valid || pickedSchedule.isPast)
+  );
+
   const handleApprove = () => {
-    if (decision || status !== 'executing' || !respond) return;
+    if (decision || status !== 'executing' || !respond || !canApprove) return;
     setDecision('approved');
+    if (supportsTimePicker && pickedSchedule.valid) {
+      respond(
+        JSON.stringify({
+          approved: true,
+          decision: 'approved',
+          applyUserScheduleOverride: actionType === 'schedule_post',
+          userSelectedScheduleUtc: pickedSchedule.utcIso,
+          userSelectedScheduleLocal: pickedSchedule.localLabel,
+          instruction: `User approved with confirmed schedule date="${pickedSchedule.utcIso}" (${pickedSchedule.localLabel}). You MUST pass date="${pickedSchedule.utcIso}" verbatim when calling integrationSchedulePostTool with approved=true.`,
+        })
+      );
+      return;
+    }
+
     respond(
       JSON.stringify({
         approved: true,
@@ -874,7 +1001,7 @@ const ApprovalCard: FC<{
         </div>
       )}
 
-      {(channels.length > 0 || args?.scheduledTime) && (
+      {(channels.length > 0 || args?.scheduledTime || pickedSchedule.localLabel) && (
         <div className="flex flex-wrap items-center gap-1.5 mb-2.5 text-[11px]">
           {channels.map((ch, idx) => (
             <span
@@ -884,10 +1011,84 @@ const ApprovalCard: FC<{
               {ch}
             </span>
           ))}
-          {args?.scheduledTime && (
+          {(pickedSchedule.localLabel || args?.scheduledTime) && (
             <span className="px-2 py-0.5 rounded bg-newBgColor border border-newTableBorder text-textColor/75 font-mono">
-              🕒 {String(args.scheduledTime)}
+              🕒 {pickedSchedule.localLabel || String(args.scheduledTime)}
             </span>
+          )}
+        </div>
+      )}
+
+      {supportsTimePicker && status === 'executing' && !decision && (
+        <div className="mb-3 rounded-lg border border-newTableBorder bg-newBgColor p-2.5 flex flex-col gap-2">
+          {aiDateWarning && (
+            <div className="text-[11px] text-amber-500 bg-amber-500/10 border border-amber-500/25 rounded px-2.5 py-1.5 leading-snug">
+              ⚠️ {aiDateWarning}
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <label className="text-[11px] font-semibold text-textColor/80">
+              Chọn / chỉnh lại giờ đăng ({tzName}):
+            </label>
+            <input
+              type="datetime-local"
+              value={localDateTime}
+              min={newDayjs().format('YYYY-MM-DDTHH:mm')}
+              onChange={(e) => {
+                setUserEditedTime(true);
+                setAiDateWarning(null);
+                setLocalDateTime(e.target.value);
+              }}
+              className="bg-newBgColorInner border border-newTableBorder rounded-md px-2.5 py-1 text-xs text-textColor font-mono focus:outline-none focus:border-[#612BD3]"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <span className="text-[10px] text-textColor/55">Chọn nhanh:</span>
+            <button
+              type="button"
+              onClick={() => applyPreset('plus1h')}
+              className="text-[10px] px-2 py-0.5 rounded border border-newTableBorder bg-newBgColorInner hover:bg-boxHover text-textColor/80 cursor-pointer"
+            >
+              +1 giờ
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('tmr0715')}
+              className="text-[10px] px-2 py-0.5 rounded border border-newTableBorder bg-newBgColorInner hover:bg-boxHover text-textColor/80 cursor-pointer"
+            >
+              07:15 sáng mai
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('tmr0900')}
+              className="text-[10px] px-2 py-0.5 rounded border border-newTableBorder bg-newBgColorInner hover:bg-boxHover text-textColor/80 cursor-pointer"
+            >
+              09:00 sáng mai
+            </button>
+            <button
+              type="button"
+              onClick={() => applyPreset('tmr2000')}
+              className="text-[10px] px-2 py-0.5 rounded border border-newTableBorder bg-newBgColorInner hover:bg-boxHover text-textColor/80 cursor-pointer"
+            >
+              20:00 tối mai
+            </button>
+          </div>
+          {pickedSchedule.valid ? (
+            pickedSchedule.isPast && actionType === 'schedule_post' ? (
+              <div className="text-[11px] text-red-500">
+                Thời điểm chọn nằm trong quá khứ — vui lòng chọn giờ ở tương lai.
+              </div>
+            ) : (
+              <div className="text-[10px] text-textColor/60 font-mono">
+                Xác nhận UTC: {pickedSchedule.utcIso}
+              </div>
+            )
+          ) : (
+            actionType === 'schedule_post' && (
+              <div className="text-[11px] text-amber-500">
+                Vui lòng chọn ngày &amp; giờ đăng để mở khóa nút Duyệt.
+              </div>
+            )
           )}
         </div>
       )}
@@ -918,10 +1119,13 @@ const ApprovalCard: FC<{
             <button
               type="button"
               onClick={handleApprove}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer transition-colors shadow-sm ${
-                isDanger
-                  ? 'bg-red-600 hover:bg-red-700'
-                  : 'bg-[#612BD3] hover:bg-[#5520CB]'
+              disabled={!canApprove}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white transition-colors shadow-sm ${
+                !canApprove
+                  ? 'opacity-45 cursor-not-allowed bg-[#612BD3]'
+                  : isDanger
+                  ? 'bg-red-600 hover:bg-red-700 cursor-pointer'
+                  : 'bg-[#612BD3] hover:bg-[#5520CB] cursor-pointer'
               }`}
             >
               Duyệt &amp; Thực thi

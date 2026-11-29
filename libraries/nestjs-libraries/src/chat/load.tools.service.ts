@@ -9,7 +9,6 @@ import { ModuleRef } from '@nestjs/core';
 import { toolList } from '@gitroom/nestjs-libraries/chat/tools/tool.list';
 import { AgentToolInterface } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
-import dayjs from 'dayjs';
 
 export const AgentState = object({
   proverbs: array(string()).default([]),
@@ -18,6 +17,75 @@ export const AgentState = object({
 const renderArray = (list: string[], show: boolean) => {
   if (!show) return '';
   return list.map((p) => `- ${p}`).join('\n');
+};
+
+const formatTimeContext = (rawTimezone?: string): string => {
+  let tz = (rawTimezone || '').trim() || 'UTC';
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: tz });
+  } catch {
+    tz = 'UTC';
+  }
+
+  const now = new Date();
+  const formatWall = (d: Date, zone: string) => {
+    const parts: Record<string, string> = {};
+    for (const p of new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hourCycle: 'h23',
+      weekday: 'long',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).formatToParts(d)) {
+      parts[p.type] = p.value;
+    }
+    return {
+      date: `${parts.year}-${parts.month}-${parts.day}`,
+      time: `${parts.hour}:${parts.minute}:${parts.second}`,
+      weekday: parts.weekday,
+    };
+  };
+
+  const localNow = formatWall(now, tz);
+  const localTomorrow = formatWall(
+    new Date(now.getTime() + 24 * 60 * 60 * 1000),
+    tz
+  );
+  const localWallUtcMs = Date.UTC(
+    Number(localNow.date.slice(0, 4)),
+    Number(localNow.date.slice(5, 7)) - 1,
+    Number(localNow.date.slice(8, 10)),
+    Number(localNow.time.slice(0, 2)),
+    Number(localNow.time.slice(3, 5)),
+    Number(localNow.time.slice(6, 8))
+  );
+  const offsetMins = Math.round(
+    (localWallUtcMs - Math.floor(now.getTime() / 1000) * 1000) / 60000
+  );
+  const sign = offsetMins >= 0 ? '+' : '-';
+  const absMins = Math.abs(offsetMins);
+  const offsetStr = `UTC${sign}${String(Math.floor(absMins / 60)).padStart(
+    2,
+    '0'
+  )}:${String(absMins % 60).padStart(2, '0')}`;
+  const currentUtcIso = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
+
+  return `<time_context>
+        - User Timezone: ${tz} (${offsetStr})
+        - Current Local Time: ${localNow.date} ${localNow.time} (${localNow.weekday})
+        - Tomorrow Local Date: ${localTomorrow.date} (${localTomorrow.weekday})
+        - Current UTC Time: ${currentUtcIso}
+        - Scheduling Date Rules (CRITICAL):
+          1. ALL "date" values passed to integrationSchedulePostTool MUST be UTC ISO-8601 ending in "Z". Convert local time from ${tz} (${offsetStr}) to UTC accurately.
+          2. NEVER copy publication/event dates from web articles as the scheduled publish date.
+          3. For type="schedule", the date MUST be strictly in the future relative to Current UTC Time (${currentUtcIso}).
+          4. When calling approveAction for scheduling, ALWAYS pass BOTH scheduledDateUtc (UTC ISO-8601 ending in "Z") and scheduledTime (explicit local date+time + timezone).
+          5. If approveAction returns "userSelectedScheduleUtc", pass that exact UTC string verbatim as "date" in integrationSchedulePostTool.
+      </time_context>`;
 };
 
 @Injectable()
@@ -102,6 +170,8 @@ export class LoadToolsService {
           process.env.AI_APPROVAL_MODE ||
           'ask'
         ).trim();
+        const timezone: string =
+          ((requestContext.get('timezone' as never) as string) || 'UTC').trim();
         const brandProfileId: string =
           (requestContext.get('brandProfileId' as never) as string) || 'auto';
         const rawIntegrations = requestContext.get('integrations' as never) as any;
@@ -242,8 +312,7 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
       </approval_policy>`;
 
         return `
-      Global information:
-        - Date (UTC): ${dayjs().format('YYYY-MM-DD HH:mm:ss')}
+      ${formatTimeContext(timezone)}
       ${brandContext}
       ${approvalPolicyBlock}
 

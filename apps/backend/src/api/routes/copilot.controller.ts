@@ -43,6 +43,78 @@ export type ChannelsContext = {
   ui: string;
   brandProfileId?: string;
   approvalMode?: AiApprovalMode;
+  timezone?: string;
+  approvedScheduleUtc?: string;
+};
+
+const sanitizeTimezone = (raw?: string): string => {
+  const candidate = typeof raw === 'string' ? raw.trim() : '';
+  if (!candidate) return 'UTC';
+  try {
+    Intl.DateTimeFormat('en-US', { timeZone: candidate });
+    return candidate;
+  } catch {
+    return 'UTC';
+  }
+};
+
+const extractLatestApprovedScheduleUtc = (reqBody: any): string | undefined => {
+  const messages = Array.isArray(reqBody?.body?.messages)
+    ? reqBody.body.messages
+    : Array.isArray(reqBody?.variables?.data?.messages)
+    ? reqBody.variables.data.messages
+    : [];
+  if (messages.length === 0) return undefined;
+
+  let lastUserIdx = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.role === 'user') {
+      lastUserIdx = i;
+      break;
+    }
+  }
+
+  for (let i = messages.length - 1; i > lastUserIdx; i--) {
+    const msg = messages[i];
+    const candidates: string[] = [];
+    if (typeof msg?.content === 'string') {
+      candidates.push(msg.content);
+    } else if (Array.isArray(msg?.content)) {
+      for (const part of msg.content) {
+        if (typeof part?.text === 'string') candidates.push(part.text);
+        if (typeof part?.content === 'string') candidates.push(part.content);
+      }
+    }
+    if (typeof msg?.result === 'string') {
+      candidates.push(msg.result);
+    }
+
+    for (const raw of candidates) {
+      if (
+        !raw.includes('userSelectedScheduleUtc') ||
+        !raw.includes('applyUserScheduleOverride')
+      ) {
+        continue;
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed?.approved === true &&
+          parsed?.applyUserScheduleOverride === true &&
+          typeof parsed?.userSelectedScheduleUtc === 'string'
+        ) {
+          const ts = Date.parse(parsed.userSelectedScheduleUtc);
+          if (!Number.isNaN(ts) && ts > Date.now() + 30_000) {
+            return new Date(ts).toISOString();
+          }
+        }
+      } catch {
+        // Ignore non-JSON payloads
+      }
+    }
+  }
+
+  return undefined;
 };
 
 // the copilot runtime writes its own CORS headers on the response, keep them aligned with main.ts
@@ -328,6 +400,14 @@ export class CopilotController {
       req?.body?.body?.forwardedProps?.brandProfileId || 'auto'
     );
     requestContext.set('approvalMode', aiConfig.approvalMode);
+    requestContext.set(
+      'timezone',
+      sanitizeTimezone(req?.body?.body?.forwardedProps?.timezone)
+    );
+    const approvedScheduleUtc = extractLatestApprovedScheduleUtc(req?.body);
+    if (approvedScheduleUtc) {
+      requestContext.set('approvedScheduleUtc', approvedScheduleUtc);
+    }
 
     const agents = MastraAgent.getLocalAgents({
       resourceId: organization.id,

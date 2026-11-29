@@ -188,10 +188,59 @@ If validation fails, the result contains output.errors describing what to fix; t
         const organizationId = JSON.parse(
           (context?.requestContext as any)?.get('organization') as string
         ).id;
+        const timezone =
+          ((context?.requestContext as any)?.get('timezone') as string) ||
+          'UTC';
+        const approvedScheduleUtc = (context?.requestContext as any)?.get(
+          'approvedScheduleUtc'
+        ) as string | undefined;
+
+        const effectivePosts = inputData.socialPost.map((p: any, idx: number) => {
+          if (
+            idx === 0 &&
+            inputData.socialPost.length === 1 &&
+            inputData.approved === true &&
+            approvedScheduleUtc &&
+            p.type === 'schedule'
+          ) {
+            return { ...p, date: approvedScheduleUtc };
+          }
+          return { ...p };
+        });
+
         const finalOutput = [];
 
         const integrations = {} as Record<string, Integration>;
-        for (const platform of inputData.socialPost) {
+        for (const platform of effectivePosts) {
+          if (platform.type === 'schedule') {
+            const rawDate = String(platform.date || '').trim();
+            if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(rawDate)) {
+              return {
+                output: {
+                  errors: `Schedule date "${rawDate}" must include explicit UTC "Z" or timezone offset (e.g. 2026-11-30T00:15:00Z for 07:15 in UTC+07:00).`,
+                },
+              };
+            }
+            const parsedMs = Date.parse(rawDate);
+            if (Number.isNaN(parsedMs)) {
+              return {
+                output: {
+                  errors: `Invalid schedule date "${rawDate}". Provide valid ISO-8601 UTC date.`,
+                },
+              };
+            }
+            if (parsedMs < Date.now() + 30_000) {
+              return {
+                output: {
+                  errors: `Scheduled date (${new Date(
+                    parsedMs
+                  ).toISOString()}) is in the past relative to current UTC time (${new Date().toISOString()}). For immediate publish use type="now", or convert a future time in user timezone (${timezone}) and ask approval via approveAction.`,
+                },
+              };
+            }
+            platform.date = new Date(parsedMs).toISOString();
+          }
+
           integrations[platform.integrationId] =
             await this._integrationService.getIntegrationById(
               organizationId,
@@ -259,8 +308,8 @@ If validation fails, the result contains output.errors describing what to fix; t
           }
         }
 
-        const hasNow = inputData.socialPost.some((p: any) => p.type === 'now');
-        const hasSchedule = inputData.socialPost.some(
+        const hasNow = effectivePosts.some((p: any) => p.type === 'now');
+        const hasSchedule = effectivePosts.some(
           (p: any) => p.type === 'schedule'
         );
         const actionKind: ApprovalActionKind = hasNow
@@ -279,8 +328,8 @@ If validation fails, the result contains output.errors describing what to fix; t
             output: buildApprovalRequiredResponse({
               approvalMode: approvalCheck.approvalMode,
               actionType: actionKind,
-              summary: `Confirm ${actionKind} for ${inputData.socialPost.length} channel(s)`,
-              details: inputData.socialPost.map((p: any) => ({
+              summary: `Confirm ${actionKind} for ${effectivePosts.length} channel(s)`,
+              details: effectivePosts.map((p: any) => ({
                 integrationId: p.integrationId,
                 channel:
                   integrations[p.integrationId]?.name ||
@@ -304,7 +353,7 @@ If validation fails, the result contains output.errors describing what to fix; t
           };
         }
 
-        for (const post of inputData.socialPost) {
+        for (const post of effectivePosts) {
           const integration = integrations[post.integrationId];
 
           if (!integration) {
