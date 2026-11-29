@@ -9,6 +9,9 @@ export const usePaymentAction = () => {
     // Consuming the PaymentIntent client_secret with the publishable key is
     // Stripe's intended flow: https://docs.stripe.com/api/payment_intents/object#payment_intent_object-client_secret
     async (clientSecret: string) => {
+      if (!stripeClient) {
+        return { error: "Stripe is not configured" };
+      }
       try {
         const stripe = await loadStripe(stripeClient);
         const { error } = await stripe!.handleNextAction({ clientSecret });

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Delete,
   Body,
   Req,
@@ -21,6 +22,7 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { Organization, User } from '@prisma/client';
 import { SubscriptionService } from '@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service';
+import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { MastraAgent } from '@ag-ui/mastra';
 import { MastraService } from '@gitroom/nestjs-libraries/chat/mastra.service';
 import { PlatformConfigService } from '@gitroom/nestjs-libraries/database/prisma/platform-config/platform.config.service';
@@ -28,6 +30,7 @@ import { Request, Response } from 'express';
 import { RequestContext } from '@mastra/core/di';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
+import { geminiCompatFetch } from '@gitroom/nestjs-libraries/chat/gemini.compat.fetch';
 import OpenAI from 'openai';
 
 export type ChannelsContext = {
@@ -91,6 +94,7 @@ const getOpenAIClient = () => {
     apiKey: apiKey || (authStrategy === 'no_auth' ? 'none' : 'sk-placeholder'),
     ...(baseUrl ? { baseURL: baseUrl } : {}),
     ...(Object.keys(defaultHeaders).length > 0 ? { defaultHeaders } : {}),
+    fetch: geminiCompatFetch as any,
   });
 };
 
@@ -99,7 +103,8 @@ export class CopilotController {
   constructor(
     private _subscriptionService: SubscriptionService,
     private _mastraService: MastraService,
-    private _platformConfigService: PlatformConfigService
+    private _platformConfigService: PlatformConfigService,
+    private _prisma: PrismaService
   ) {}
 
   @Get('/config')
@@ -342,7 +347,8 @@ export class CopilotController {
     @GetOrgFromRequest() organization: Organization,
     @Param('thread') threadId: string
   ): Promise<any> {
-    if (!process.env.OPENAI_API_KEY) {
+    const aiConfig = getAiEnvConfig();
+    if (!aiConfig.isConfigured) {
       return { messages: [] };
     }
     try {
@@ -358,27 +364,195 @@ export class CopilotController {
     }
   }
 
+  @Put('/:thread')
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  async updateThreadTitle(
+    @GetOrgFromRequest() organization: Organization,
+    @Param('thread') threadId: string,
+    @Body() body: { title: string }
+  ) {
+    const title = (body?.title || '').trim();
+    if (!title) {
+      throw new HttpException(
+        'Tiêu đề không được để trống',
+        HttpStatus.BAD_REQUEST
+      );
+    }
+
+    const thread = await this._prisma.mastra_threads.findFirst({
+      where: { id: threadId, resourceId: organization.id },
+    });
+
+    if (!thread) {
+      throw new HttpException(
+        'Không tìm thấy cuộc hội thoại',
+        HttpStatus.NOT_FOUND
+      );
+    }
+
+    await this._prisma.mastra_threads.update({
+      where: { id: threadId },
+      data: {
+        title,
+        updatedAt: new Date(),
+      },
+    });
+
+    return {
+      success: true,
+      thread: {
+        id: threadId,
+        title,
+      },
+    };
+  }
+
+  @Delete('/:thread')
+  @CheckPolicies([AuthorizationActions.Create, Sections.AI])
+  async deleteThread(
+    @GetOrgFromRequest() organization: Organization,
+    @Param('thread') threadId: string
+  ) {
+    const thread = await this._prisma.mastra_threads.findFirst({
+      where: { id: threadId, resourceId: organization.id },
+    });
+
+    if (!thread) {
+      throw new HttpException(
+        'Không tìm thấy cuộc hội thoại',
+        HttpStatus.NOT_FOUND
+      );
+    }
+
+    await this._prisma.mastra_messages.deleteMany({
+      where: { thread_id: threadId },
+    });
+
+    await this._prisma.mastra_threads.delete({
+      where: { id: threadId },
+    });
+
+    return {
+      success: true,
+    };
+  }
+
   @Get('/list')
   @CheckPolicies([AuthorizationActions.Create, Sections.AI])
   async getList(@GetOrgFromRequest() organization: Organization) {
-    if (!process.env.OPENAI_API_KEY) {
+    const aiConfig = getAiEnvConfig();
+    if (!aiConfig.isConfigured) {
       return { threads: [] };
     }
     try {
-      const mastra = await this._mastraService.mastra();
-      const memory = await mastra.getAgent('postiz').getMemory();
-      const list = await memory.listThreads({
-        filter: { resourceId: organization.id },
-        perPage: 100000,
-        page: 0,
-        orderBy: { field: 'createdAt', direction: 'DESC' },
+      const allThreads = await this._prisma.mastra_threads.findMany({
+        where: { resourceId: organization.id },
+        orderBy: { createdAt: 'desc' },
       });
 
+      if (!allThreads.length) {
+        return { threads: [] };
+      }
+
+      const allMessages = await this._prisma.mastra_messages.findMany({
+        where: { thread_id: { in: allThreads.map((t) => t.id) } },
+        orderBy: { createdAt: 'asc' },
+      });
+
+      const msgsByThread: Record<string, typeof allMessages> = {};
+      for (const m of allMessages) {
+        if (!msgsByThread[m.thread_id]) {
+          msgsByThread[m.thread_id] = [];
+        }
+        msgsByThread[m.thread_id].push(m);
+      }
+
+      const now = Date.now();
+      const validThreads: typeof allThreads = [];
+      const invalidThreadIds: string[] = [];
+
+      for (const t of allThreads) {
+        const threadMsgs = msgsByThread[t.id] || [];
+        const hasValidAssistant = threadMsgs.some((m) => {
+          if (m.role !== 'assistant') return false;
+          return (
+            m.content.includes('"type":"text"') ||
+            (!m.content.includes('"type":"error"') && m.content.length > 20)
+          );
+        });
+
+        if (hasValidAssistant) {
+          validThreads.push(t);
+        } else {
+          // If older than 30 seconds, mark for purging
+          const age = now - new Date(t.createdAt).getTime();
+          if (age > 30000) {
+            invalidThreadIds.push(t.id);
+          }
+        }
+      }
+
+      // Purge invalid/failed/draft threads without assistant reply
+      if (invalidThreadIds.length > 0) {
+        try {
+          await this._prisma.mastra_messages.deleteMany({
+            where: { thread_id: { in: invalidThreadIds } },
+          });
+          await this._prisma.mastra_threads.deleteMany({
+            where: { id: { in: invalidThreadIds } },
+          });
+          Logger.log(
+            `Purged ${invalidThreadIds.length} unresponded threads for org ${organization.id}`
+          );
+        } catch (purgeErr) {
+          Logger.warn(`Failed to purge unresponded threads: ${purgeErr}`);
+        }
+      }
+
+      // Ensure each valid thread has a title
+      const threadsWithTitles = await Promise.all(
+        validThreads.map(async (t) => {
+          let title = (t.title || '').trim();
+          if (!title) {
+            const threadMsgs = msgsByThread[t.id] || [];
+            const firstUserMsg = threadMsgs.find((m) => m.role === 'user');
+            if (firstUserMsg?.content) {
+              try {
+                const parsed = JSON.parse(firstUserMsg.content);
+                if (parsed?.parts && Array.isArray(parsed.parts)) {
+                  const textPart = parsed.parts.find(
+                    (x: any) => x.type === 'text'
+                  );
+                  if (textPart?.text)
+                    title = textPart.text.trim().slice(0, 50);
+                } else if (parsed?.content) {
+                  title = String(parsed.content).trim().slice(0, 50);
+                }
+              } catch {
+                title = firstUserMsg.content.trim().slice(0, 50);
+              }
+            }
+            if (!title) {
+              title = 'Cuộc trò chuyện mới';
+            }
+            try {
+              await this._prisma.mastra_threads.update({
+                where: { id: t.id },
+                data: { title },
+              });
+            } catch {
+              // Ignore title update error
+            }
+          }
+          return {
+            id: t.id,
+            title,
+          };
+        })
+      );
+
       return {
-        threads: list.threads.map((p) => ({
-          id: p.id,
-          title: p.title,
-        })),
+        threads: threadsWithTitles,
       };
     } catch (err) {
       Logger.warn(`Could not list threads: ${err}`);

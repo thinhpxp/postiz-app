@@ -65,10 +65,14 @@ export const FirstBillingComponent = () => {
   const [fbp] = useCookie('_fbp', '');
 
   useEffect(() => {
+    if (!stripeClient) {
+      setStripeFailed(true);
+      return;
+    }
     const stripePromise = loadStripe(stripeClient);
     stripePromise.catch(() => setStripeFailed(true));
     setStripe(stripePromise);
-  }, []);
+  }, [stripeClient]);
 
   const loadCheckout = useCallback(async () => {
     return (

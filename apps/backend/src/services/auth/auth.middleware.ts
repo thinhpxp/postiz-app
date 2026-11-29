@@ -32,7 +32,7 @@ export class AuthMiddleware implements NestMiddleware {
     private _userService: UsersService
   ) {}
   async use(req: Request, res: Response, next: NextFunction) {
-    const auth = req.headers.auth || req.cookies.auth;
+    const auth = req.headers?.auth || req.cookies?.auth;
     if (!auth) {
       throw new HttpForbiddenException();
     }
@@ -41,7 +41,7 @@ export class AuthMiddleware implements NestMiddleware {
       // claims (id, isSuperAdmin, activated) from the token body — always
       // re-resolve the user from the database using the id.
       const payload = AuthService.verifyJWT(auth) as User | null;
-      const orgHeader = req.cookies.showorg || req.headers.showorg;
+      const orgHeader = req.cookies?.showorg || req.headers?.showorg;
 
       if (!payload?.id || typeof payload.id !== 'string') {
         throw new HttpForbiddenException();
@@ -57,7 +57,7 @@ export class AuthMiddleware implements NestMiddleware {
         throw new HttpForbiddenException();
       }
 
-      const impersonate = req.cookies.impersonate || req.headers.impersonate;
+      const impersonate = req.cookies?.impersonate || req.headers?.impersonate;
       if (user?.isSuperAdmin && impersonate) {
         const loadImpersonate = await this._organizationService.getUserOrg(
           impersonate

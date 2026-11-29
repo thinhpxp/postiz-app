@@ -59,8 +59,6 @@ async function start() {
     },
   });
 
-  await startMcp(app);
-
   app.useGlobalPipes(
     new ValidationPipe({
       transform: true,
@@ -78,6 +76,9 @@ async function start() {
   app.useGlobalFilters(new HttpExceptionFilter());
 
   loadSwagger(app);
+
+  await app.init();
+  await startMcp(app);
 
   const port = process.env.PORT || 3000;
 

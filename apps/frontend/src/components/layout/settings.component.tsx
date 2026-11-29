@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { Webhooks } from '@gitroom/frontend/components/webhooks/webhooks';
 import { Sets } from '@gitroom/frontend/components/sets/sets';
 import { SignaturesComponent } from '@gitroom/frontend/components/settings/signatures.component';
+import { UtmPresetsComponent } from '@gitroom/frontend/components/settings/utm-presets.component';
 import { Autopost } from '@gitroom/frontend/components/autopost/autopost';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { SVGLine } from '@gitroom/frontend/components/launches/launches.component';
@@ -114,6 +115,7 @@ export const SettingsPopup: FC<{
     if (user?.tier.current !== 'FREE') {
       arr.push({ tab: 'signatures', label: t('signatures', 'Signatures') });
     }
+    arr.push({ tab: 'utm-presets', label: t('utm_presets', 'UTM Presets (Mẫu UTM)') });
     arr.push({ tab: 'platforms', label: t('social_platforms', 'Social Platforms') });
     arr.push({ tab: 'integrations', label: t('integrations', 'Integrations') });
     arr.push({ tab: 'plugs', label: t('plugs', 'Plugs') });
@@ -213,6 +215,12 @@ export const SettingsPopup: FC<{
               {tab === 'signatures' && user?.tier.current !== 'FREE' && (
                 <div>
                   <SignaturesComponent />
+                </div>
+              )}
+
+              {tab === 'utm-presets' && (
+                <div>
+                  <UtmPresetsComponent />
                 </div>
               )}
 
