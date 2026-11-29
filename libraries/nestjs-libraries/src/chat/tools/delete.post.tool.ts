@@ -4,6 +4,11 @@ import { z } from 'zod';
 import { Injectable } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
+import {
+  approvalRequiredOutputSchema,
+  buildApprovalRequiredResponse,
+  requiresUserApproval,
+} from '@gitroom/nestjs-libraries/chat/approval.helper';
 
 @Injectable()
 export class DeletePostTool implements AgentToolInterface {
@@ -34,13 +39,20 @@ If the post cannot be deleted, the result contains output.errors explaining why.
 `,
       inputSchema: z.object({
         id: z.string().describe('The "id" of the post to delete'),
+        approved: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true ONLY after the user confirms deletion in the approveAction UI card'
+          ),
       }),
       outputSchema: z.object({
         output: z
           .object({
             postId: z.string(),
           })
-          .or(z.object({ errors: z.string() })),
+          .or(z.object({ errors: z.string() }))
+          .or(approvalRequiredOutputSchema),
       }),
       execute: async (inputData, context) => {
         checkAuth(inputData, context);
@@ -66,6 +78,35 @@ If the post cannot be deleted, the result contains output.errors explaining why.
               errors:
                 'This id belongs to a comment, pass the id of the main post',
             },
+          };
+        }
+
+        const approvalCheck = requiresUserApproval(
+          'delete_post',
+          context,
+          inputData.approved
+        );
+        if (approvalCheck.required) {
+          return {
+            output: buildApprovalRequiredResponse({
+              approvalMode: approvalCheck.approvalMode,
+              actionType: 'delete_post',
+              summary: `Confirm deletion of post ${post.id}`,
+              details: {
+                postId: post.id,
+                state: post.state,
+                publishDate: post.publishDate,
+                channel:
+                  (post as any).integration?.name ||
+                  (post as any).integration?.providerIdentifier ||
+                  post.integrationId,
+                excerpt: (post.content || '')
+                  .replace(/<[^>]+>/g, ' ')
+                  .trim()
+                  .slice(0, 180),
+              },
+              retryToolName: 'deletePostTool',
+            }),
           };
         }
 

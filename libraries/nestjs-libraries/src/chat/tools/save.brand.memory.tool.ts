@@ -4,6 +4,10 @@ import { z } from 'zod';
 import { Injectable } from '@nestjs/common';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
+import {
+  buildApprovalRequiredResponse,
+  requiresUserApproval,
+} from '@gitroom/nestjs-libraries/chat/approval.helper';
 
 @Injectable()
 export class SaveBrandMemoryTool implements AgentToolInterface {
@@ -49,6 +53,12 @@ Set mode="append" when adding a new fact/rule to keep prior notes, or mode="repl
           .describe(
             'Use "append" to add new notes onto existing content, or "replace" to overwrite the topic'
           ),
+        approved: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true ONLY after the user approves saving Brand Memory via approveAction UI card'
+          ),
       }),
       outputSchema: z.object({
         saved: z.boolean().optional(),
@@ -65,6 +75,12 @@ Set mode="append" when adding a new fact/rule to keep prior notes, or mode="repl
         maxLines: z.number().optional(),
         bytes: z.number().optional(),
         maxBytes: z.number().optional(),
+        requiresApproval: z.boolean().optional(),
+        approvalMode: z.string().optional(),
+        actionType: z.string().optional(),
+        summary: z.string().optional(),
+        details: z.any().optional(),
+        instruction: z.string().optional(),
         error: z.string().optional(),
       }),
       execute: async (inputData, context) => {
@@ -84,6 +100,26 @@ Set mode="append" when adding a new fact/rule to keep prior notes, or mode="repl
             activeBrandContextId !== 'none'
               ? activeBrandContextId
               : undefined);
+
+          const approvalCheck = requiresUserApproval(
+            'save_brand_memory',
+            context,
+            inputData.approved
+          );
+          if (approvalCheck.required) {
+            return buildApprovalRequiredResponse({
+              approvalMode: approvalCheck.approvalMode,
+              actionType: 'save_brand_memory',
+              summary: `Confirm saving Brand Memory (${targetBrand || 'active brand'} → ${inputData.topic})`,
+              details: {
+                brand: targetBrand || 'active/default',
+                topic: inputData.topic,
+                mode: inputData.mode || 'append',
+                contentPreview: inputData.content.slice(0, 220),
+              },
+              retryToolName: 'saveBrandMemoryTool',
+            });
+          }
 
           const result = await this._brandMemoryService.upsertTopic(
             organizationId,

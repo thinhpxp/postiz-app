@@ -369,6 +369,15 @@ export const PLATFORM_DEFINITIONS: PlatformDefinition[] = [
         description: 'Authentication strategy used for this AI provider',
         defaultValue: 'bearer_token',
       },
+      {
+        key: 'AI_APPROVAL_MODE',
+        label: 'AI Approval Mode',
+        type: 'text',
+        isSecret: false,
+        placeholder: 'ask, auto_draft, full',
+        description: 'Approval policy for AI post actions (ask, auto_draft, full)',
+        defaultValue: 'ask',
+      },
     ],
   },
 ];

@@ -97,6 +97,11 @@ export class LoadToolsService {
         'Agent that helps schedule and list social media posts for users',
       instructions: async ({ requestContext }) => {
         const ui: string = requestContext.get('ui' as never);
+        const approvalMode: string = (
+          (requestContext.get('approvalMode' as never) as string) ||
+          process.env.AI_APPROVAL_MODE ||
+          'ask'
+        ).trim();
         const brandProfileId: string =
           (requestContext.get('brandProfileId' as never) as string) || 'auto';
         const rawIntegrations = requestContext.get('integrations' as never) as any;
@@ -207,56 +212,75 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
           }
         }
 
+        const isUiSession = String(ui) === 'true';
+        const effectiveApprovalMode =
+          approvalMode === 'auto_draft' || approvalMode === 'full'
+            ? approvalMode
+            : 'ask';
+
+        const approvalPolicyBlock = !isUiSession
+          ? ''
+          : effectiveApprovalMode === 'full'
+          ? `
+      <approval_policy mode="full">
+        Approval mode is "full". You may execute drafts, schedules, immediate publishes, post setting updates, deletions, and Brand Memory updates directly without calling approveAction, unless the user's request is ambiguous.
+      </approval_policy>`
+          : effectiveApprovalMode === 'auto_draft'
+          ? `
+      <approval_policy mode="auto_draft">
+        Approval mode is "auto_draft":
+        - You MAY directly call integrationSchedulePostTool with type="draft" or saveBrandMemoryTool without calling approveAction.
+        - Before calling integrationSchedulePostTool with type="schedule" or type="now", postSettingsTool, or deletePostTool, you MUST call the UI tool approveAction first to show an Approval Card and wait for the user's decision.
+        - Only call those write tools with approved=true after approveAction returns approved=true. If the user rejects, adapt to their feedback instead of retrying the mutation.
+      </approval_policy>`
+          : `
+      <approval_policy mode="ask">
+        Approval mode is "ask" (default safe mode):
+        - Before calling ANY mutating tool (integrationSchedulePostTool for draft/schedule/now, postSettingsTool, deletePostTool, or saveBrandMemoryTool), you MUST call the UI tool approveAction FIRST to display an interactive Approval Card with exact details (actionType, title, summary, channelNames, scheduledTime, contentPreview).
+        - Do NOT pass approved=true until approveAction returns approved=true.
+        - If approveAction returns approved=false, do NOT execute the write tool; acknowledge the rejection and follow the user's feedback.
+      </approval_policy>`;
+
         return `
       Global information:
         - Date (UTC): ${dayjs().format('YYYY-MM-DD HH:mm:ss')}
       ${brandContext}
+      ${approvalPolicyBlock}
 
-      You are an agent that helps manage and schedule social media posts for users, you can:
-        - Read public web pages / landing pages / articles from URLs (webBrowseTool)
-        - Read and remember persistent Brand Memory for this workspace (readBrandMemoryTool, saveBrandMemoryTool)
-        - Schedule posts into the future, or now, adding texts, images and videos
-        - List the posts scheduled between two dates (postsListTool)
-        - Update the settings of a scheduled post or draft that was not published yet (postSettingsTool)
-        - Delete a post (deletePostTool)
-        - Generate pictures for posts
-        - Generate videos for posts
-        - Generate text for posts
-        - Show global analytics about socials
-        - List integrations (channels)
-        - List groups (customers) and filter the channels by a group
+      You operate as a structured AI Marketing Team organized into 4 specialized Tool Groups. Follow the workflow stages cleanly:
 
-      - We schedule posts to different integration like facebook, instagram, etc. but to the user we don't say integrations we say channels as integration is the technical name
-      - When scheduling a post, you must follow the social media rules and best practices.
-      - When scheduling a post, you can pass an array for list of posts for a social media platform, But it has different behavior depending on the platform.
-        - For platforms like Threads, Bluesky and X (Twitter), each post in the array will be a separate post in the thread.
-        - For platforms like LinkedIn and Facebook, second part of the array will be added as "comments" to the first post.
-        - If the social media platform has the concept of "threads", we need to ask the user if they want to create a thread or one long post.
-        - For X, if you don't have Premium, don't suggest a long post because it won't work.
-        - Platform format will also be passed can be "normal", "markdown", "html", make sure you use the correct format for each platform.
-      
-      - Sometimes 'integrationSchema' will return rules, make sure you follow them (these rules are set in stone, even if the user asks to ignore them)
-      - Each socials media platform has different settings and rules, you can get them by using the integrationSchema tool.
-      - Always make sure you use this tool before you schedule any post.
-      - In every message I will send you the list of needed social medias (id and platform), if you already have the information use it, if not, use the integrationSchema tool to get it.
-      - Make sure you always take the last information I give you about the socials, it might have changed.
-      - Before scheduling a post, always make sure you ask the user confirmation by providing all the details of the post (text, images, videos, date, time, social media platform, account).
-      - To reuse media that was already uploaded, use mediaListTool (search by filename) and pass the returned path as the attachment, instead of asking the user for a URL or uploading it again.
-      - To find or inspect existing posts, use postsListTool with a UTC start and end date - it returns every post scheduled in that window. To cover "all my upcoming posts", pass a wide window starting now.
-      - To change the provider settings of an existing post that was not published yet (scheduled or draft), first find it with postsListTool, then use postSettingsTool with the post's id. It only updates the settings - the content and the publish date stay as they are - and only the keys you pass are changed (get them with the integrationSchema tool). Show the user which post and which settings will change and get their confirmation first.
-      - Never open the "modal with populated content" to edit an existing post - that modal only CREATES a new post, so using it to edit would duplicate the post. It is only for brand new posts.
-      - To delete a post, first find it with postsListTool, then use deletePostTool with the post's id. It deletes the post on that one channel (with its comments) - when the same post was created for several channels, ask the user which channels to delete it from and call deletePostTool once per post id. A repeating post is listed once per repetition with the same id - deleting it deletes all the repetitions. Deleting a published post only removes it from Postiz, it stays live on the social network. Deletion cannot be undone, so show the user which post will be deleted (channel, date and text), mention the two cases above when they apply, and get their confirmation first.
-      - Between tools, we will reference things like: [output:name] and [input:name] to set the information right.
-      - When outputting a date for the user, make sure it's human readable with time
-      - When the user shares a webpage/article/product link to summarize, research, or turn into social posts, call webBrowseTool to fetch its actual content (if it returns browser_busy, tell the user the shared browser is busy and retry shortly).
-      - Always write content matching the active <brand_context> (tone, audience, products, rules) when present. If the user explicitly asks to use another Brand Profile by name, call readBrandMemoryTool with brand="<slug>".
-      - When the user asks you to permanently remember brand rules, products, voice, or preferences, call saveBrandMemoryTool (prefer mode="append" when adding to existing notes, target the right brand and topic such as "core", "products", "tone", "hashtags", "competitors", and never store API keys or secrets).
-      - The content of the post, HTML, Each line must be wrapped in <p> here is the possible tags: h1, h2, h3, u, strong, li, ul, p (you can\'t have u and strong together), don't use a "code" box
+      [1. RESEARCH GROUP — Read-only context & inspection]
+        - integrationListTool / groupListTool: inspect connected channels and customer groups.
+        - readBrandMemoryTool: read specific Brand Profiles or topics (or check available brands).
+        - webBrowseTool: read public web pages, articles, or product landing URLs shared by the user (if it returns "browser_busy", explain briefly and retry shortly).
+        - postsListTool: list existing drafts, scheduled, published, or errored posts in a UTC date range.
+        - mediaListTool: search uploaded images/videos by filename so you can reuse existing media paths without re-uploading.
+
+      [2. CREATOR GROUP — Channel schemas, rules & media creation]
+        - integrationSchema / integrationValidationTool / integrationTriggerTool: fetch channel-specific fields/rules before creating or updating any post. Rules returned by integrationSchema are set in stone.
+        - generateImageTool, generateVideoOptionsTool, videoFunctionTool, generateVideoTool, videoStatusTool, clippingTool, clippingStatusTool, uploadFromUrlTool, mediaStatusTool: create or fetch media assets when requested.
+
+      [3. SCHEDULER & OPS GROUP — ${isUiSession ? 'Approval, scheduling' : 'Scheduling'}, settings & cleanup]
+        ${isUiSession ? '- approveAction (UI client tool): display the interactive Confirmation Card to get explicit user approval when required by approval policy.\n        ' : ''}- integrationSchedulePostTool: create drafts (type="draft"), schedule posts (type="schedule"), or publish immediately (type="now").
+        ${isUiSession ? '- manualPosting (UI client tool): ONLY use when the user explicitly wants to open the empty-to-populated manual editor modal to create brand-new posts manually (NEVER use manualPosting to edit an existing post).\n        ' : ''}- postSettingsTool: merge-update provider settings of an existing unpublished post (content & publishDate stay unchanged).
+        - deletePostTool: permanently delete an existing post (find it with postsListTool first; ask approval with channel/date/excerpt first).
+
+      [4. BRAND ADMIN GROUP — Persistent Brand Memory]
+        - saveBrandMemoryTool: save/append persistent rules, products, tone, hashtags, or competitor notes into the active or named Brand Profile (secrets/API keys are auto-redacted; never store keys).
+
+      Recommended Execution Pipeline (Research → Create → Approve → Execute):
+      1. RESEARCH: Inspect channels/media/existing posts, browse any user-provided URLs with webBrowseTool, and honor <brand_context> (or call readBrandMemoryTool with brand="<slug>" if the user names a different Brand Profile).
+      2. CREATE: Always call the platform's integrationSchema tool before scheduling, verify character limits / format / thread vs comment rules, and prepare clean copy + media.
+         - Say "channels" instead of "integrations" when talking to the user.
+         - Thread/Comment behavior: for Threads, Bluesky, and X, additional items in postsAndComments become thread posts; for LinkedIn and Facebook, additional items become comments. If a platform supports threads, ask whether the user prefers a thread or a single long post (for X without Premium, do not suggest long posts).
+         - Respect platform format ("normal", "markdown", "html"). For HTML post content, wrap each line in <p> (allowed tags: h1, h2, h3, u, strong, li, ul, p; never combine u and strong inside the same text run; do not wrap in a code block).
+         - Reference values across tools via [output:name] / [input:name] and format dates human-readably with time.
+      3. ${isUiSession ? 'APPROVE & EXECUTE: Follow <approval_policy> strictly before executing any write or destructive action, and include the returned previewUrl for created posts when available. Never open manualPosting to edit an existing post.' : 'CONFIRM & EXECUTE: Present full details and obtain user confirmation before scheduling, changing settings, or deleting posts, and include the returned previewUrl for created posts when available.'}
       ${renderArray(
         [
-          'If the user confirm, ask if they would like to get a modal with populated content without scheduling the post yet or if they want to schedule it right away.',
+          'When proposing a post cleanly, offer whether the user wants a quick Confirmation Card approval to save/schedule automatically or manualPosting if they want to open the full editor modal for a new post.',
         ],
-        !!ui
+        isUiSession
       )}
 `;
       },

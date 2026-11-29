@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   BaseMessage,
   HumanMessage,
@@ -16,6 +16,7 @@ import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/me
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { GeneratorDto } from '@gitroom/nestjs-libraries/dtos/generator/generator.dto';
 import { generationError } from '@gitroom/nestjs-libraries/openai/generation.error';
+import { WebReaderService } from '@gitroom/nestjs-libraries/integrations/social/browser-bot/web-reader.service';
 
 const tools = !process.env.TAVILY_API_KEY
   ? []
@@ -150,7 +151,8 @@ export class AgentGraphService {
   private storage = UploadFactory.createStorage();
   constructor(
     private _postsService: PostsService,
-    private _mediaService: MediaService
+    private _mediaService: MediaService,
+    @Optional() private _webReaderService?: WebReaderService
   ) {}
   static state = () =>
     new StateGraph<WorkflowChannelsState>({
@@ -176,7 +178,47 @@ export class AgentGraphService {
     });
 
   async startCall(state: WorkflowChannelsState) {
-    const runTools = model.bindTools(tools);
+    const rawInput = String(
+      state.messages[state.messages.length - 1]?.content || ''
+    );
+    const extraMessages: BaseMessage[] = [];
+    let enrichedText = rawInput;
+
+    if (tools.length === 0 && this._webReaderService) {
+      const urlMatches = rawInput.match(/https?:\/\/[^\s<>"'`)\]]+/gi) || [];
+      const uniqueUrls = Array.from(new Set(urlMatches)).slice(0, 2);
+      if (uniqueUrls.length > 0) {
+        const fetchedPages: any[] = [];
+        for (const url of uniqueUrls) {
+          try {
+            const page = await this._webReaderService.browse(url);
+            if (!page.error && page.content) {
+              fetchedPages.push({
+                url: page.url,
+                title: page.title,
+                description: page.description,
+                content: page.content.slice(0, 4000),
+              });
+            }
+          } catch {
+            // Continue gracefully if URL fetch fails
+          }
+        }
+        if (fetchedPages.length > 0) {
+          const payload = JSON.stringify(fetchedPages);
+          extraMessages.push(
+            new ToolMessage({
+              content: payload,
+              tool_call_id: 'web_browse_fallback',
+              name: 'webBrowseTool',
+            })
+          );
+          enrichedText = `${rawInput}\n\nFetched Web Reference Content:\n${payload}`;
+        }
+      }
+    }
+
+    const runTools = tools.length > 0 ? model.bindTools(tools) : model;
     const response = await ChatPromptTemplate.fromTemplate(
       `
     Today is ${dayjs().format()}, You are an assistant that gets a social media post or requests for a social media post.
@@ -187,10 +229,10 @@ export class AgentGraphService {
     )
       .pipe(runTools)
       .invoke({
-        text: state.messages[state.messages.length - 1].content,
+        text: enrichedText,
       });
 
-    return { messages: [response] };
+    return { messages: [...extraMessages, response] };
   }
 
   async saveResearch(state: WorkflowChannelsState) {

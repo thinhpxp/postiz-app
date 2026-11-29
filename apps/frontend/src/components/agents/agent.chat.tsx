@@ -20,6 +20,7 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import {
   CopilotKit,
   useCopilotAction,
+  useCopilotChatInternal,
   useCopilotMessagesContext,
 } from '@copilotkit/react-core';
 import {
@@ -42,6 +43,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import useSWR from 'swr';
 import {
+  APPROVAL_MODE_OPTIONS,
   AiConfigData,
   AiConfigSetup,
   AiConfigModal,
@@ -164,8 +166,8 @@ export const AgentChat: FC = () => {
           className="trz agent bg-newBgColorInner flex flex-col transition-all flex-1 items-center relative w-full h-full"
         >
           {/* Header Bar with AI Status and Config Button */}
-          <div className="w-full flex items-center justify-between px-5 py-2.5 border-b border-newTableBorder bg-newBgColorInner z-20 shrink-0">
-            <div className="flex items-center gap-3">
+          <div className="w-full flex items-center justify-between px-5 py-2.5 border-b border-newTableBorder bg-newBgColorInner z-20 shrink-0 gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                 <span>{t('ai_active', 'AI Active')}</span>
@@ -173,6 +175,19 @@ export const AgentChat: FC = () => {
               <span className="text-xs text-textColor/70 font-mono bg-newBgColor px-2.5 py-0.5 rounded border border-newTableBorder">
                 {aiConfig?.model || 'gpt-4.1'}
               </span>
+              <span
+                title={
+                  APPROVAL_MODE_OPTIONS.find(
+                    (o) => o.id === (aiConfig?.approvalMode || 'ask')
+                  )?.desc
+                }
+                className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-newTableBorder bg-newBgColor text-textColor/80"
+              >
+                {APPROVAL_MODE_OPTIONS.find(
+                  (o) => o.id === (aiConfig?.approvalMode || 'ask')
+                )?.shortLabel || 'Hỏi duyệt'}
+              </span>
+              <WorkflowStageBadge />
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 bg-newBgColor border border-newTableBorder rounded-lg px-2.5 py-1 text-xs">
@@ -293,6 +308,7 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
             maskedKey: '',
             model: 'gpt-4.1',
             baseUrl: '',
+            approvalMode: 'ask',
             isAdmin: true,
           })
         }
@@ -521,7 +537,400 @@ export const Hooks: FC = () => {
       return null;
     },
   });
+
+  useCopilotAction({
+    name: 'approveAction',
+    description:
+      'Render an interactive Approval Card in chat and wait for user approval before executing a mutating action (creating/scheduling/publishing posts, updating settings, deleting posts, or saving Brand Memory).',
+    parameters: [
+      {
+        name: 'actionType',
+        type: 'string',
+        description:
+          'One of: draft_post, schedule_post, publish_now, update_post_settings, delete_post, save_brand_memory',
+      },
+      {
+        name: 'title',
+        type: 'string',
+        description: 'Short clear title of the proposed action',
+      },
+      {
+        name: 'summary',
+        type: 'string',
+        description: 'Concise description of what will be executed if approved',
+      },
+      {
+        name: 'channelNames',
+        type: 'string[]',
+        description: 'Target social channels affected',
+        required: false,
+      },
+      {
+        name: 'scheduledTime',
+        type: 'string',
+        description: 'Human-readable schedule time or date window',
+        required: false,
+      },
+      {
+        name: 'contentPreview',
+        type: 'string',
+        description: 'Preview excerpt of post copy, settings diff, or memory note',
+        required: false,
+      },
+      {
+        name: 'isDestructive',
+        type: 'boolean',
+        description: 'True for destructive or immediate publish actions',
+        required: false,
+      },
+    ],
+    renderAndWaitForResponse: ({ args, status, respond }) => (
+      <ApprovalCard args={args} status={status} respond={respond} />
+    ),
+  });
+
   return null;
+};
+
+const TOOL_TO_STAGE: Record<string, { label: string; colorClass: string }> = {
+  webBrowseTool: {
+    label: 'Nghiên cứu Web',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  readBrandMemoryTool: {
+    label: 'Đọc Brand Memory',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  integrationListTool: {
+    label: 'Nghiên cứu Kênh',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  groupListTool: {
+    label: 'Nghiên cứu Nhóm',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  postsListTool: {
+    label: 'Kiểm tra Lịch bài',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  mediaListTool: {
+    label: 'Tìm Media',
+    colorClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  generateImageTool: {
+    label: 'Tạo Ảnh AI',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  generateVideoTool: {
+    label: 'Tạo Video AI',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  generateVideoOptionsTool: {
+    label: 'Soạn Video',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  videoFunctionTool: {
+    label: 'Soạn Video',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  videoStatusTool: {
+    label: 'Kiểm tra Video',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  clippingTool: {
+    label: 'Cắt Clip',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  clippingStatusTool: {
+    label: 'Kiểm tra Clip',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  uploadFromUrlTool: {
+    label: 'Tải Media',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  mediaStatusTool: {
+    label: 'Kiểm tra Media',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  integrationValidationTool: {
+    label: 'Kiểm tra Quy tắc',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  integrationTriggerTool: {
+    label: 'Lấy Tùy chọn Kênh',
+    colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+  },
+  approveAction: {
+    label: 'Chờ duyệt thao tác',
+    colorClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  },
+  manualPosting: {
+    label: 'Mở Trình soạn thảo',
+    colorClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  },
+  integrationSchedulePostTool: {
+    label: 'Lên lịch / Đăng bài',
+    colorClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  },
+  postSettingsTool: {
+    label: 'Cập nhật Cài đặt Bài',
+    colorClass: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20',
+  },
+  deletePostTool: {
+    label: 'Xóa Bài viết',
+    colorClass: 'bg-red-500/10 text-red-400 border-red-500/20',
+  },
+  saveBrandMemoryTool: {
+    label: 'Lưu Brand Memory',
+    colorClass: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
+  },
+};
+
+const resolveStageFromToolName = (name: string) => {
+  if (!name) return null;
+  if (TOOL_TO_STAGE[name]) return TOOL_TO_STAGE[name];
+  if (name.startsWith('integrationSchema')) {
+    return {
+      label: 'Kiểm tra Schema Kênh',
+      colorClass: 'bg-violet-500/10 text-violet-400 border-violet-500/20',
+    };
+  }
+  return null;
+};
+
+const WorkflowStageBadge: FC = () => {
+  const { isLoading, messages, visibleMessages, interrupt } =
+    useCopilotChatInternal();
+
+  const activeStage = useMemo(() => {
+    if (interrupt) {
+      return TOOL_TO_STAGE.approveAction;
+    }
+    if (!isLoading) return null;
+
+    const inspectList = [...(messages || []), ...(visibleMessages || [])];
+    for (let i = inspectList.length - 1; i >= 0; i--) {
+      const msg: any = inspectList[i];
+      if (!msg) continue;
+      if (Array.isArray(msg.toolCalls) && msg.toolCalls.length > 0) {
+        const lastCall = msg.toolCalls[msg.toolCalls.length - 1];
+        const toolName = lastCall?.function?.name || lastCall?.name || '';
+        const stage = resolveStageFromToolName(toolName);
+        if (stage) return stage;
+      }
+      const msgName = typeof msg.name === 'string' ? msg.name : '';
+      if (msgName) {
+        const stage = resolveStageFromToolName(msgName);
+        if (stage) return stage;
+      }
+    }
+
+    return {
+      label: 'Đang xử lý',
+      colorClass: 'bg-[#612BD3]/15 text-[#9B6BFF] border-[#612BD3]/30',
+    };
+  }, [isLoading, messages, visibleMessages, interrupt]);
+
+  if (!activeStage) return null;
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${activeStage.colorClass}`}
+    >
+      <span className="w-1.5 h-1.5 rounded-full bg-current animate-ping" />
+      <span>{activeStage.label}</span>
+    </span>
+  );
+};
+
+const ACTION_LABELS: Record<string, { label: string; badgeClass: string }> = {
+  draft_post: {
+    label: 'Lưu Nháp (Draft)',
+    badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+  },
+  schedule_post: {
+    label: 'Lên lịch đăng',
+    badgeClass: 'bg-[#612BD3]/15 text-[#9B6BFF] border-[#612BD3]/30',
+  },
+  publish_now: {
+    label: 'Đăng bài ngay',
+    badgeClass: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
+  },
+  update_post_settings: {
+    label: 'Cập nhật cấu hình bài',
+    badgeClass: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
+  },
+  delete_post: {
+    label: 'Xóa bài viết',
+    badgeClass: 'bg-red-500/15 text-red-400 border-red-500/30',
+  },
+  save_brand_memory: {
+    label: 'Cập nhật Brand Memory',
+    badgeClass: 'bg-indigo-500/15 text-indigo-400 border-indigo-500/30',
+  },
+};
+
+const ApprovalCard: FC<{
+  args: any;
+  status: string;
+  respond?: (value: any) => void;
+}> = ({ args, status, respond }) => {
+  const [note, setNote] = useState('');
+  const [decision, setDecision] = useState<'approved' | 'rejected' | null>(
+    null
+  );
+
+  const actionType = String(args?.actionType || 'schedule_post');
+  const meta = ACTION_LABELS[actionType] || {
+    label: 'Xác nhận thao tác',
+    badgeClass: 'bg-[#612BD3]/15 text-[#9B6BFF] border-[#612BD3]/30',
+  };
+  const isDanger =
+    !!args?.isDestructive ||
+    actionType === 'delete_post' ||
+    actionType === 'publish_now';
+
+  const channels: string[] = Array.isArray(args?.channelNames)
+    ? args.channelNames.filter(Boolean).map(String)
+    : typeof args?.channelNames === 'string' && args.channelNames.trim()
+    ? args.channelNames
+        .split(',')
+        .map((s: string) => s.trim())
+        .filter(Boolean)
+    : [];
+
+  const handleApprove = () => {
+    if (decision || status !== 'executing' || !respond) return;
+    setDecision('approved');
+    respond(
+      JSON.stringify({
+        approved: true,
+        decision: 'approved',
+        instruction:
+          'User approved this action. Now invoke the target backend tool with approved=true.',
+      })
+    );
+  };
+
+  const handleReject = () => {
+    if (decision || status !== 'executing' || !respond) return;
+    setDecision('rejected');
+    respond(
+      JSON.stringify({
+        approved: false,
+        decision: 'rejected',
+        reason:
+          note.trim() ||
+          'Người dùng từ chối thao tác này. Không thực thi lệnh ghi và hãy hỏi hướng điều chỉnh.',
+      })
+    );
+  };
+
+  return (
+    <div
+      className={`my-2 rounded-xl border p-4 shadow-sm max-w-[560px] ${
+        isDanger
+          ? 'border-red-500/35 bg-red-500/5'
+          : 'border-[#612BD3]/35 bg-newBgColorInner'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+        <span
+          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}
+        >
+          {meta.label}
+        </span>
+        {decision === 'approved' ? (
+          <span className="text-[11px] font-semibold text-emerald-500">
+            ✓ Đã duyệt thực thi
+          </span>
+        ) : decision === 'rejected' ? (
+          <span className="text-[11px] font-semibold text-amber-500">
+            ✕ Đã từ chối
+          </span>
+        ) : status === 'complete' ? (
+          <span className="text-[11px] text-textColor/60">✓ Đã xử lý</span>
+        ) : status === 'inProgress' ? (
+          <span className="text-[11px] text-textColor/60 animate-pulse">
+            Đang chuẩn bị đề xuất...
+          </span>
+        ) : (
+          <span className="text-[11px] font-medium text-amber-500">
+            Chờ bạn xác nhận
+          </span>
+        )}
+      </div>
+
+      {args?.title && (
+        <div className="text-sm font-semibold text-textColor mb-1">
+          {String(args.title)}
+        </div>
+      )}
+
+      {args?.summary && (
+        <div className="text-xs text-textColor/80 leading-relaxed mb-2">
+          {String(args.summary)}
+        </div>
+      )}
+
+      {(channels.length > 0 || args?.scheduledTime) && (
+        <div className="flex flex-wrap items-center gap-1.5 mb-2.5 text-[11px]">
+          {channels.map((ch, idx) => (
+            <span
+              key={`${ch}-${idx}`}
+              className="px-2 py-0.5 rounded bg-newBgColor border border-newTableBorder text-textColor/85 font-medium"
+            >
+              {ch}
+            </span>
+          ))}
+          {args?.scheduledTime && (
+            <span className="px-2 py-0.5 rounded bg-newBgColor border border-newTableBorder text-textColor/75 font-mono">
+              🕒 {String(args.scheduledTime)}
+            </span>
+          )}
+        </div>
+      )}
+
+      {args?.contentPreview && (
+        <div className="text-xs text-textColor/80 bg-newBgColor border border-newTableBorder rounded-lg p-2.5 mb-3 whitespace-pre-wrap max-h-[160px] overflow-y-auto">
+          {String(args.contentPreview)}
+        </div>
+      )}
+
+      {status === 'executing' && !decision && (
+        <div className="flex flex-col gap-2 pt-1 border-t border-newTableBorder/60">
+          <input
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Ghi chú nếu cần AI chỉnh sửa lại (tùy chọn)..."
+            className="w-full bg-newBgColor border border-newTableBorder rounded-lg px-3 py-1.5 text-xs text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3]"
+          />
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={handleReject}
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-newTableBorder bg-btnSimple hover:bg-boxHover text-textColor cursor-pointer transition-colors"
+            >
+              Từ chối
+            </button>
+            <button
+              type="button"
+              onClick={handleApprove}
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer transition-colors shadow-sm ${
+                isDanger
+                  ? 'bg-red-600 hover:bg-red-700'
+                  : 'bg-[#612BD3] hover:bg-[#5520CB]'
+              }`}
+            >
+              Duyệt &amp; Thực thi
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 const OpenModal: FC<{

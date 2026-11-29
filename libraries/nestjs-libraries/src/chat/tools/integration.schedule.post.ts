@@ -9,6 +9,12 @@ import { AllProvidersSettings } from '@gitroom/nestjs-libraries/dtos/posts/provi
 import { Integration } from '@prisma/client';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import {
+  approvalRequiredOutputSchema,
+  ApprovalActionKind,
+  buildApprovalRequiredResponse,
+  requiresUserApproval,
+} from '@gitroom/nestjs-libraries/chat/approval.helper';
+import {
   ValidUrlExtension,
   ValidUrlPath,
 } from '@gitroom/helpers/utils/valid.url.path';
@@ -154,6 +160,12 @@ If validation fails, the result contains output.errors describing what to fix; t
             })
           )
           .describe('Individual post'),
+        approved: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true ONLY after the user clicks Approve in the approveAction UI card'
+          ),
       }),
       outputSchema: z.object({
         output: z
@@ -168,7 +180,8 @@ If validation fails, the result contains output.errors describing what to fix; t
                 ),
             })
           )
-          .or(z.object({ errors: z.string() })),
+          .or(z.object({ errors: z.string() }))
+          .or(approvalRequiredOutputSchema),
       }),
       execute: async (inputData, context) => {
         checkAuth(inputData, context);
@@ -244,6 +257,51 @@ If validation fails, the result contains output.errors describing what to fix; t
               };
             }
           }
+        }
+
+        const hasNow = inputData.socialPost.some((p: any) => p.type === 'now');
+        const hasSchedule = inputData.socialPost.some(
+          (p: any) => p.type === 'schedule'
+        );
+        const actionKind: ApprovalActionKind = hasNow
+          ? 'publish_now'
+          : hasSchedule
+          ? 'schedule_post'
+          : 'draft_post';
+
+        const approvalCheck = requiresUserApproval(
+          actionKind,
+          context,
+          inputData.approved
+        );
+        if (approvalCheck.required) {
+          return {
+            output: buildApprovalRequiredResponse({
+              approvalMode: approvalCheck.approvalMode,
+              actionType: actionKind,
+              summary: `Confirm ${actionKind} for ${inputData.socialPost.length} channel(s)`,
+              details: inputData.socialPost.map((p: any) => ({
+                integrationId: p.integrationId,
+                channel:
+                  integrations[p.integrationId]?.name ||
+                  integrations[p.integrationId]?.providerIdentifier ||
+                  p.integrationId,
+                provider: integrations[p.integrationId]?.providerIdentifier,
+                type: p.type,
+                date: p.date,
+                excerpt: (p.postsAndComments?.[0]?.content || '')
+                  .replace(/<[^>]+>/g, ' ')
+                  .trim()
+                  .slice(0, 180),
+                attachmentsCount: (p.postsAndComments || []).reduce(
+                  (sum: number, item: any) =>
+                    sum + (item.attachments?.length || 0),
+                  0
+                ),
+              })),
+              retryToolName: 'integrationSchedulePostTool',
+            }),
+          };
         }
 
         for (const post of inputData.socialPost) {

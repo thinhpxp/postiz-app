@@ -4,6 +4,11 @@ import { z } from 'zod';
 import { Injectable } from '@nestjs/common';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
+import {
+  approvalRequiredOutputSchema,
+  buildApprovalRequiredResponse,
+  requiresUserApproval,
+} from '@gitroom/nestjs-libraries/chat/approval.helper';
 
 @Injectable()
 export class PostSettingsTool implements AgentToolInterface {
@@ -48,6 +53,12 @@ If validation fails, the result contains output.errors describing what to fix; t
           .describe(
             'Settings keys to change, merged into the existing settings. This relies on the integrationSchema tool [input:settings]'
           ),
+        approved: z
+          .boolean()
+          .optional()
+          .describe(
+            'Set true ONLY after the user confirms the update in the approveAction UI card'
+          ),
       }),
       outputSchema: z.object({
         output: z
@@ -55,7 +66,8 @@ If validation fails, the result contains output.errors describing what to fix; t
             postId: z.string(),
             publishDate: z.string(),
           })
-          .or(z.object({ errors: z.string() })),
+          .or(z.object({ errors: z.string() }))
+          .or(approvalRequiredOutputSchema),
       }),
       execute: async (inputData, context) => {
         checkAuth(inputData, context);
@@ -70,6 +82,26 @@ If validation fails, the result contains output.errors describing what to fix; t
           }),
           {} as Record<string, any>
         );
+
+        const approvalCheck = requiresUserApproval(
+          'update_post_settings',
+          context,
+          inputData.approved
+        );
+        if (approvalCheck.required) {
+          return {
+            output: buildApprovalRequiredResponse({
+              approvalMode: approvalCheck.approvalMode,
+              actionType: 'update_post_settings',
+              summary: `Confirm updating settings for post ${inputData.id}`,
+              details: {
+                postId: inputData.id,
+                settings,
+              },
+              retryToolName: 'postSettingsTool',
+            }),
+          };
+        }
 
         try {
           const output = await this._postsService.updatePostSettings(

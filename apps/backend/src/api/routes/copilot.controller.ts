@@ -31,6 +31,10 @@ import { RequestContext } from '@mastra/core/di';
 import { CheckPolicies } from '@gitroom/backend/services/auth/permissions/permissions.ability';
 import { AuthorizationActions, Sections } from '@gitroom/backend/services/auth/permissions/permission.exception.class';
 import { geminiCompatFetch } from '@gitroom/nestjs-libraries/chat/gemini.compat.fetch';
+import {
+  AiApprovalMode,
+  normalizeApprovalMode,
+} from '@gitroom/nestjs-libraries/chat/approval.helper';
 import OpenAI from 'openai';
 
 export type ChannelsContext = {
@@ -38,6 +42,7 @@ export type ChannelsContext = {
   organization: string;
   ui: string;
   brandProfileId?: string;
+  approvalMode?: AiApprovalMode;
 };
 
 // the copilot runtime writes its own CORS headers on the response, keep them aligned with main.ts
@@ -59,6 +64,7 @@ const getAiEnvConfig = () => {
     process.env.OPENAI_AUTH_STRATEGY ||
     'bearer_token'
   ).trim();
+  const approvalMode = normalizeApprovalMode(process.env.AI_APPROVAL_MODE);
 
   // If authStrategy is no_auth or baseUrl is local, it might not require apiKey
   const isLocalOrNoAuth =
@@ -78,6 +84,7 @@ const getAiEnvConfig = () => {
     model,
     baseUrl,
     authStrategy,
+    approvalMode,
     isLocalOrNoAuth,
     isConfigured,
   };
@@ -134,6 +141,7 @@ export class CopilotController {
       model: aiConfig.model,
       baseUrl: aiConfig.baseUrl,
       authStrategy: aiConfig.authStrategy,
+      approvalMode: aiConfig.approvalMode,
       isAdmin,
     };
   }
@@ -148,10 +156,11 @@ export class CopilotController {
       model?: string;
       baseUrl?: string;
       authStrategy?: string;
+      approvalMode?: AiApprovalMode;
     }
   ) {
     Logger.log(
-      `Saving AI configuration: model=${body.model}, baseUrl=${body.baseUrl}, authStrategy=${body.authStrategy}, hasKey=${!!body.apiKey}`
+      `Saving AI configuration: model=${body.model}, baseUrl=${body.baseUrl}, authStrategy=${body.authStrategy}, approvalMode=${body.approvalMode}, hasKey=${!!body.apiKey}`
     );
 
     const isAdmin =
@@ -193,6 +202,11 @@ export class CopilotController {
       process.env.OPENAI_AUTH_STRATEGY = body.authStrategy;
       process.env.AI_AUTH_STRATEGY = body.authStrategy;
     }
+    if (body.approvalMode !== undefined) {
+      const normalizedMode = normalizeApprovalMode(body.approvalMode);
+      updatePayload.AI_APPROVAL_MODE = normalizedMode;
+      process.env.AI_APPROVAL_MODE = normalizedMode;
+    }
 
     await this._platformConfigService.savePlatformConfig('openai', updatePayload);
     MastraService.clearCache();
@@ -213,6 +227,7 @@ export class CopilotController {
       model: aiConfig.model,
       baseUrl: aiConfig.baseUrl,
       authStrategy: aiConfig.authStrategy,
+      approvalMode: aiConfig.approvalMode,
       isAdmin: true,
     };
   }
@@ -243,6 +258,7 @@ export class CopilotController {
     process.env.AI_MODEL = '';
     process.env.AI_BASE_URL = '';
     process.env.AI_AUTH_STRATEGY = '';
+    process.env.AI_APPROVAL_MODE = 'ask';
     MastraService.clearCache();
 
     return {
@@ -252,6 +268,7 @@ export class CopilotController {
       model: 'gpt-4.1',
       baseUrl: '',
       authStrategy: 'bearer_token',
+      approvalMode: 'ask',
       isAdmin: true,
     };
   }
@@ -310,6 +327,7 @@ export class CopilotController {
       'brandProfileId',
       req?.body?.body?.forwardedProps?.brandProfileId || 'auto'
     );
+    requestContext.set('approvalMode', aiConfig.approvalMode);
 
     const agents = MastraAgent.getLocalAgents({
       resourceId: organization.id,

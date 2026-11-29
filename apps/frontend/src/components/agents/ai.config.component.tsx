@@ -7,12 +7,102 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
+export type AiApprovalMode = 'ask' | 'auto_draft' | 'full';
+
+export const APPROVAL_MODE_OPTIONS: {
+  id: AiApprovalMode;
+  label: string;
+  shortLabel: string;
+  desc: string;
+}[] = [
+  {
+    id: 'ask',
+    label: 'Hỏi xác nhận (An toàn)',
+    shortLabel: 'Hỏi duyệt',
+    desc: 'Luôn hiện thẻ Approval Card trước khi AI tạo/lên lịch/xóa bài hoặc ghi Brand Memory.',
+  },
+  {
+    id: 'auto_draft',
+    label: 'Tự lưu Nháp, hỏi khi Lên lịch / Xóa',
+    shortLabel: 'Tự lưu Nháp',
+    desc: 'AI tự lưu Nháp & Brand Memory, nhưng hỏi duyệt trước khi Lên lịch, Đăng ngay hoặc Xóa bài.',
+  },
+  {
+    id: 'full',
+    label: 'Tự động toàn phần',
+    shortLabel: 'Tự động',
+    desc: 'AI thực thi trọn gói theo yêu cầu mà không dừng chờ bấm duyệt.',
+  },
+];
+
+export const ApprovalModeSelector: FC<{
+  value: AiApprovalMode;
+  onChange: (mode: AiApprovalMode) => void;
+  compact?: boolean;
+}> = ({ value, onChange, compact }) => {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-[6px]">
+      <label
+        className={clsx(
+          'font-[600] uppercase tracking-wider',
+          compact
+            ? 'text-xs text-textColor/70'
+            : 'text-[12px] text-customColor18'
+        )}
+      >
+        {t('ai_approval_mode_label', 'Chế độ duyệt hành động (Approval Mode)')}
+      </label>
+      <div
+        className={clsx(
+          'grid gap-[8px]',
+          compact ? 'grid-cols-1' : 'grid-cols-1 md:grid-cols-3'
+        )}
+      >
+        {APPROVAL_MODE_OPTIONS.map((opt) => {
+          const active = value === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChange(opt.id)}
+              className={clsx(
+                'text-left rounded-[8px] border transition-all cursor-pointer flex flex-col gap-[3px]',
+                compact ? 'px-3 py-2' : 'p-[11px]',
+                active
+                  ? 'border-[#612BD3] bg-[#612BD3]/10 text-textColor'
+                  : 'border-newBorder bg-newBgColorInner text-customColor18 hover:text-textColor hover:bg-boxHover'
+              )}
+            >
+              <div className="flex items-center justify-between gap-[6px]">
+                <span className="text-[12px] font-[600] text-textColor">
+                  {opt.label}
+                </span>
+                <span
+                  className={clsx(
+                    'w-[8px] h-[8px] rounded-full shrink-0',
+                    active ? 'bg-[#612BD3]' : 'bg-newBorder'
+                  )}
+                />
+              </div>
+              <span className="text-[11px] leading-[1.35] opacity-85">
+                {opt.desc}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
 export interface AiConfigData {
   isConfigured: boolean;
   maskedKey: string;
   model: string;
   baseUrl: string;
   authStrategy?: string;
+  approvalMode?: AiApprovalMode;
   isAdmin: boolean;
 }
 
@@ -764,6 +854,9 @@ export const AiConfigModal: FC<{
   const [apiKey, setApiKey] = useState('');
   const [model, setModel] = useState(config?.model || 'gpt-4.1');
   const [baseUrl, setBaseUrl] = useState(config?.baseUrl || '');
+  const [approvalMode, setApprovalMode] = useState<AiApprovalMode>(
+    config?.approvalMode || 'ask'
+  );
   const [showKey, setShowKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -773,6 +866,7 @@ export const AiConfigModal: FC<{
     if (config) {
       setModel(config.model || 'gpt-4.1');
       setBaseUrl(config.baseUrl || '');
+      setApprovalMode(config.approvalMode || 'ask');
       setApiKey('');
     }
   }, [config, isOpen]);
@@ -786,9 +880,15 @@ export const AiConfigModal: FC<{
     e?.stopPropagation?.();
     try {
       setIsSaving(true);
-      const payload: { apiKey?: string; model?: string; baseUrl?: string } = {
+      const payload: {
+        apiKey?: string;
+        model?: string;
+        baseUrl?: string;
+        approvalMode?: AiApprovalMode;
+      } = {
         model: model.trim() || 'gpt-4.1',
         baseUrl: baseUrl.trim() || '',
+        approvalMode,
       };
       if (apiKey.trim()) {
         payload.apiKey = apiKey.trim();
@@ -1023,6 +1123,12 @@ export const AiConfigModal: FC<{
             />
           </div>
 
+          <ApprovalModeSelector
+            value={approvalMode}
+            onChange={setApprovalMode}
+            compact
+          />
+
           {/* Actions */}
           <div className="pt-3 border-t border-newTableBorder flex items-center justify-between gap-3">
             <button
@@ -1081,6 +1187,7 @@ export const AiAssistantSettingsCard: FC = () => {
   const [model, setModel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
   const [authStrategy, setAuthStrategy] = useState<'bearer_token' | 'api_key_header' | 'no_auth'>('bearer_token');
+  const [approvalMode, setApprovalMode] = useState<AiApprovalMode>('ask');
   const [showKey, setShowKey] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -1090,6 +1197,7 @@ export const AiAssistantSettingsCard: FC = () => {
       setModel(config.model || 'gemini-3.1-flash-lite');
       setBaseUrl(config.baseUrl || '');
       setAuthStrategy((config.authStrategy as any) || 'bearer_token');
+      setApprovalMode(config.approvalMode || 'ask');
       setApiKey('');
 
       // Auto-detect matching preset
@@ -1146,10 +1254,12 @@ export const AiAssistantSettingsCard: FC = () => {
         model?: string;
         baseUrl?: string;
         authStrategy?: string;
+        approvalMode?: AiApprovalMode;
       } = {
         model: model.trim() || 'gemini-3.1-flash-lite',
         baseUrl: baseUrl.trim() || '',
         authStrategy,
+        approvalMode,
       };
       if (apiKey.trim()) {
         payload.apiKey = apiKey.trim();
@@ -1520,6 +1630,12 @@ export const AiAssistantSettingsCard: FC = () => {
                 )}
               </span>
             </div>
+
+            {/* Approval Mode Setting */}
+            <ApprovalModeSelector
+              value={approvalMode}
+              onChange={setApprovalMode}
+            />
 
             {/* Action Buttons */}
             <div className="pt-[6px] border-t border-newBorder flex items-center justify-between gap-[12px] flex-wrap">
