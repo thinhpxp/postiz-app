@@ -113,24 +113,45 @@ export class LoadToolsService {
             const memories = await this._brandMemoryService.getAllByOrgId(
               organizationId
             );
-            const coreMemory = memories.find((m) => m.topic === 'core');
-            const extraTopics = memories
-              .filter((m) => m.topic !== 'core' && m.content?.trim())
-              .map((m) => m.topic);
+            const nonEmpty = memories.filter((m) => m.content?.trim());
 
-            if (coreMemory?.content?.trim() || extraTopics.length > 0) {
-              const parts: string[] = [];
-              if (coreMemory?.content?.trim()) {
-                parts.push(coreMemory.content.trim());
+            if (nonEmpty.length > 0) {
+              const MAX_INLINE_BYTES = 16 * 1024;
+              const MAX_INLINE_LINES = 200;
+              let usedBytes = 0;
+              let usedLines = 0;
+              const inlinedParts: string[] = [];
+              const overflowTopics: string[] = [];
+
+              for (const mem of nonEmpty) {
+                const body = mem.content.trim();
+                const section =
+                  mem.topic === 'core'
+                    ? body
+                    : `### Topic: ${mem.topic}\n${body}`;
+                const sectionBytes = Buffer.byteLength(section, 'utf8');
+                const sectionLines = section.split(/\r\n|\r|\n/).length;
+
+                if (
+                  usedBytes + sectionBytes <= MAX_INLINE_BYTES &&
+                  usedLines + sectionLines <= MAX_INLINE_LINES
+                ) {
+                  inlinedParts.push(section);
+                  usedBytes += sectionBytes;
+                  usedLines += sectionLines;
+                } else {
+                  overflowTopics.push(mem.topic);
+                }
               }
-              if (extraTopics.length > 0) {
-                parts.push(
-                  `Available secondary Brand Memory topics (call readBrandMemoryTool with topic name when relevant): ${extraTopics.join(', ')}`
-                );
-              }
+
+              const extraNote =
+                overflowTopics.length > 0
+                  ? `\n\nAdditional Brand Memory topics not inlined above (call readBrandMemoryTool with exact topic name when needed): ${overflowTopics.join(', ')}`
+                  : `\n\nAll saved Brand Memory topics are already included above — do NOT call readBrandMemoryTool unnecessarily.`;
+
               brandContext = `
       <brand_context>
-${parts.join('\n\n')}
+${inlinedParts.join('\n\n')}${extraNote}
       </brand_context>`;
             }
           } catch {
@@ -198,6 +219,9 @@ ${parts.join('\n\n')}
         fetch: geminiCompatFetch as any,
       }).chat(aiModel),
       tools,
+      defaultOptions: {
+        maxSteps: 12,
+      },
       memory: new Memory({
         storage: pStore,
         options: {
