@@ -46,7 +46,10 @@ import {
   AiConfigSetup,
   AiConfigModal,
 } from '@gitroom/frontend/components/agents/ai.config.component';
-import { BrandMemoryModal } from '@gitroom/frontend/components/agents/brand-memory.component';
+import {
+  BrandMemoryListResponse,
+  BrandMemoryModal,
+} from '@gitroom/frontend/components/agents/brand-memory.component';
 
 export const AgentChat: FC = () => {
   const { backendUrl } = useVariables();
@@ -57,6 +60,55 @@ export const AgentChat: FC = () => {
 
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showBrandMemoryModal, setShowBrandMemoryModal] = useState(false);
+  const [brandMode, setBrandMode] = useState<string>('auto');
+
+  const { data: brandData } = useSWR<BrandMemoryListResponse>(
+    '/brand-memory',
+    async () => {
+      const res = await fetch('/brand-memory');
+      return res.json();
+    }
+  );
+
+  const brands = useMemo(() => brandData?.brands || [], [brandData]);
+
+  const autoMatchedBrand = useMemo(() => {
+    if (!brands.length) return null;
+    const selectedIds = new Set(
+      (properties || []).map((p: any) => p?.id).filter(Boolean)
+    );
+    if (selectedIds.size > 0) {
+      let best: typeof brands[number] | null = null;
+      let bestCount = 0;
+      for (const b of brands) {
+        const count = (b.integrationIds || []).filter((id) =>
+          selectedIds.has(id)
+        ).length;
+        if (count > bestCount || (count > 0 && count === bestCount && b.isDefault)) {
+          bestCount = count;
+          best = b;
+        }
+      }
+      if (best) return { brand: best, byChannel: true };
+    }
+    const def = brands.find((b) => b.isDefault) || (brands.length === 1 ? brands[0] : null);
+    return def ? { brand: def, byChannel: false } : null;
+  }, [brands, properties]);
+
+  const effectiveBrandId = useMemo(() => {
+    if (brandMode === 'none') return 'none';
+    if (brandMode === 'auto') return autoMatchedBrand?.brand?.id || 'auto';
+    if (brands.some((b) => b.id === brandMode)) return brandMode;
+    return 'auto';
+  }, [brandMode, autoMatchedBrand, brands]);
+
+  const copilotProperties = useMemo(
+    () => ({
+      integrations: properties,
+      brandProfileId: effectiveBrandId,
+    }),
+    [properties, effectiveBrandId]
+  );
 
   const {
     data: aiConfig,
@@ -98,9 +150,7 @@ export const AgentChat: FC = () => {
         useSingleEndpoint={true}
         showDevConsole={false}
         agent="postiz"
-        properties={{
-          integrations: properties,
-        }}
+        properties={copilotProperties}
       >
         <Hooks />
         <LoadMessages id={params.id} />
@@ -124,7 +174,36 @@ export const AgentChat: FC = () => {
                 {aiConfig?.model || 'gpt-4.1'}
               </span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1.5 bg-newBgColor border border-newTableBorder rounded-lg px-2.5 py-1 text-xs">
+                <span className="text-textColor/60 font-medium">Brand:</span>
+                <select
+                  value={brandMode}
+                  onChange={(e) => setBrandMode(e.target.value)}
+                  className="bg-transparent text-textColor font-semibold focus:outline-none cursor-pointer max-w-[180px]"
+                  title={t('select_brand_memory', 'Chọn Brand Memory áp dụng cho cuộc chat')}
+                >
+                  <option value="auto" className="bg-newBgColor text-textColor">
+                    {autoMatchedBrand
+                      ? `Tự động (${autoMatchedBrand.brand.name}${
+                          autoMatchedBrand.byChannel ? ' · theo kênh' : ''
+                        })`
+                      : 'Tự động (theo kênh / mặc định)'}
+                  </option>
+                  {brands.map((b) => (
+                    <option
+                      key={b.id}
+                      value={b.id}
+                      className="bg-newBgColor text-textColor"
+                    >
+                      {b.name}
+                    </option>
+                  ))}
+                  <option value="none" className="bg-newBgColor text-textColor">
+                    Không dùng Brand Memory
+                  </option>
+                </select>
+              </div>
               <button
                 type="button"
                 onClick={() => setShowBrandMemoryModal(true)}
@@ -222,6 +301,7 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
       <BrandMemoryModal
         isOpen={showBrandMemoryModal}
         onClose={() => setShowBrandMemoryModal(false)}
+        initialBrandId={effectiveBrandId}
       />
     </>
   );

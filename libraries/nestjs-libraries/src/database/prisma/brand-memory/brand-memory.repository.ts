@@ -3,50 +3,150 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 
 @Injectable()
 export class BrandMemoryRepository {
-  constructor(private _brandMemory: PrismaRepository<'brandMemory'>) {}
+  constructor(
+    private _brandProfile: PrismaRepository<'brandProfile'>,
+    private _brandMemory: PrismaRepository<'brandMemory'>
+  ) {}
 
-  getAllByOrgId(organizationId: string) {
-    return this._brandMemory.model.brandMemory.findMany({
+  getBrandsWithMemories(organizationId: string) {
+    return this._brandProfile.model.brandProfile.findMany({
       where: { organizationId },
-      orderBy: { updatedAt: 'desc' },
+      include: {
+        memories: {
+          orderBy: { updatedAt: 'desc' },
+        },
+      },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
   }
 
-  getByTopic(organizationId: string, topic: string) {
+  getBrandById(organizationId: string, brandId: string) {
+    return this._brandProfile.model.brandProfile.findFirst({
+      where: { id: brandId, organizationId },
+      include: { memories: true },
+    });
+  }
+
+  getBrandBySlug(organizationId: string, slug: string) {
+    return this._brandProfile.model.brandProfile.findUnique({
+      where: {
+        organizationId_slug: {
+          organizationId,
+          slug,
+        },
+      },
+      include: { memories: true },
+    });
+  }
+
+  async createBrand(
+    organizationId: string,
+    data: {
+      slug: string;
+      name: string;
+      description?: string;
+      isDefault?: boolean;
+      integrationIds?: string[];
+    }
+  ) {
+    if (data.isDefault) {
+      await this._brandProfile.model.brandProfile.updateMany({
+        where: { organizationId },
+        data: { isDefault: false },
+      });
+    }
+
+    return this._brandProfile.model.brandProfile.create({
+      data: {
+        organizationId,
+        slug: data.slug,
+        name: data.name,
+        description: data.description || null,
+        isDefault: !!data.isDefault,
+        integrationIds: data.integrationIds || [],
+      },
+      include: { memories: true },
+    });
+  }
+
+  async updateBrand(
+    organizationId: string,
+    brandId: string,
+    data: {
+      name?: string;
+      description?: string;
+      isDefault?: boolean;
+      integrationIds?: string[];
+    }
+  ) {
+    if (data.isDefault) {
+      await this._brandProfile.model.brandProfile.updateMany({
+        where: { organizationId, id: { not: brandId } },
+        data: { isDefault: false },
+      });
+    }
+
+    return this._brandProfile.model.brandProfile.update({
+      where: { id: brandId },
+      data: {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.description !== undefined ? { description: data.description } : {}),
+        ...(data.isDefault !== undefined ? { isDefault: data.isDefault } : {}),
+        ...(data.integrationIds !== undefined
+          ? { integrationIds: data.integrationIds }
+          : {}),
+      },
+      include: { memories: true },
+    });
+  }
+
+  deleteBrand(organizationId: string, brandId: string) {
+    return this._brandProfile.model.brandProfile.deleteMany({
+      where: { id: brandId, organizationId },
+    });
+  }
+
+  getByBrandAndTopic(brandId: string, topic: string) {
     return this._brandMemory.model.brandMemory.findUnique({
       where: {
-        organizationId_topic: {
-          organizationId,
+        brandId_topic: {
+          brandId,
           topic,
         },
       },
     });
   }
 
-  upsertTopic(organizationId: string, topic: string, content: string) {
+  upsertTopic(
+    organizationId: string,
+    brandId: string,
+    topic: string,
+    content: string
+  ) {
     return this._brandMemory.model.brandMemory.upsert({
       where: {
-        organizationId_topic: {
-          organizationId,
+        brandId_topic: {
+          brandId,
           topic,
         },
       },
       update: { content },
       create: {
         organizationId,
+        brandId,
         topic,
         content,
       },
     });
   }
 
-  deleteTopic(organizationId: string, topic: string) {
+  deleteTopic(organizationId: string, brandId: string, topic: string) {
     return this._brandMemory.model.brandMemory.deleteMany({
       where: {
         organizationId,
+        brandId,
         topic,
       },
     });
   }
 }
-

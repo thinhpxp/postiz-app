@@ -97,6 +97,13 @@ export class LoadToolsService {
         'Agent that helps schedule and list social media posts for users',
       instructions: async ({ requestContext }) => {
         const ui: string = requestContext.get('ui' as never);
+        const brandProfileId: string =
+          (requestContext.get('brandProfileId' as never) as string) || 'auto';
+        const rawIntegrations = requestContext.get('integrations' as never) as any;
+        const selectedIntegrationIds: string[] = Array.isArray(rawIntegrations)
+          ? rawIntegrations.map((item: any) => item?.id).filter(Boolean)
+          : [];
+
         let organizationId = '';
         try {
           const orgRaw = requestContext.get('organization' as never) as string;
@@ -110,12 +117,24 @@ export class LoadToolsService {
         let brandContext = '';
         if (organizationId) {
           try {
-            const memories = await this._brandMemoryService.getAllByOrgId(
-              organizationId
-            );
-            const nonEmpty = memories.filter((m) => m.content?.trim());
+            const { activeBrand, allBrands, matchSource } =
+              await this._brandMemoryService.resolveBrandForContext(
+                organizationId,
+                {
+                  brandIdOrSlug: brandProfileId,
+                  selectedIntegrationIds,
+                }
+              );
 
-            if (nonEmpty.length > 0) {
+            if (matchSource === 'none') {
+              brandContext = `
+      <brand_context>
+        Brand Memory is explicitly disabled by the user for this request. Do NOT apply saved Brand Profiles unless asked.
+      </brand_context>`;
+            } else if (activeBrand) {
+              const nonEmptyMemories = (activeBrand.memories || []).filter(
+                (m) => m.content?.trim()
+              );
               const MAX_INLINE_BYTES = 16 * 1024;
               const MAX_INLINE_LINES = 200;
               let usedBytes = 0;
@@ -123,12 +142,9 @@ export class LoadToolsService {
               const inlinedParts: string[] = [];
               const overflowTopics: string[] = [];
 
-              for (const mem of nonEmpty) {
+              for (const mem of nonEmptyMemories) {
                 const body = mem.content.trim();
-                const section =
-                  mem.topic === 'core'
-                    ? body
-                    : `### Topic: ${mem.topic}\n${body}`;
+                const section = `### Topic: ${mem.topic}\n${body}`;
                 const sectionBytes = Buffer.byteLength(section, 'utf8');
                 const sectionLines = section.split(/\r\n|\r|\n/).length;
 
@@ -144,14 +160,43 @@ export class LoadToolsService {
                 }
               }
 
-              const extraNote =
-                overflowTopics.length > 0
-                  ? `\n\nAdditional Brand Memory topics not inlined above (call readBrandMemoryTool with exact topic name when needed): ${overflowTopics.join(', ')}`
-                  : `\n\nAll saved Brand Memory topics are already included above — do NOT call readBrandMemoryTool unnecessarily.`;
+              const otherBrands = allBrands
+                .filter((b) => b.id !== activeBrand.id)
+                .map((b) => `"${b.name}" (slug: "${b.slug}")`);
+
+              const notes: string[] = [];
+              if (overflowTopics.length > 0) {
+                notes.push(
+                  `Overflow topics inside active brand "${activeBrand.slug}" (call readBrandMemoryTool with brand="${activeBrand.slug}" and topic=... if needed): ${overflowTopics.join(', ')}`
+                );
+              } else if (inlinedParts.length > 0) {
+                notes.push(
+                  `All topics for active brand "${activeBrand.name}" are already loaded above — do NOT call readBrandMemoryTool for this brand.`
+                );
+              } else {
+                notes.push(
+                  `Active brand "${activeBrand.name}" (slug: "${activeBrand.slug}") currently has no saved memory notes yet.`
+                );
+              }
+
+              if (otherBrands.length > 0) {
+                notes.push(
+                  `Other Brand Profiles in workspace (ONLY call readBrandMemoryTool with brand="<slug>" if user explicitly asks for another brand by name): ${otherBrands.join(', ')}`
+                );
+              }
 
               brandContext = `
+      <brand_context activeBrand="${activeBrand.name}" slug="${activeBrand.slug}" source="${matchSource}">
+${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join('\n')}
+      </brand_context>`;
+            } else if (allBrands.length > 0) {
+              const available = allBrands
+                .map((b) => `"${b.name}" (slug: "${b.slug}")`)
+                .join(', ');
+              brandContext = `
       <brand_context>
-${inlinedParts.join('\n\n')}${extraNote}
+        Multiple Brand Profiles exist in this workspace (${available}) and none is currently selected or auto-matched to channels.
+        If the user mentions one by name in their request, call readBrandMemoryTool with brand="<slug>" first.
       </brand_context>`;
             }
           } catch {
@@ -201,8 +246,8 @@ ${inlinedParts.join('\n\n')}${extraNote}
       - Between tools, we will reference things like: [output:name] and [input:name] to set the information right.
       - When outputting a date for the user, make sure it's human readable with time
       - When the user shares a webpage/article/product link to summarize, research, or turn into social posts, call webBrowseTool to fetch its actual content (if it returns browser_busy, tell the user the shared browser is busy and retry shortly).
-      - Always write content matching the workspace's <brand_context> (tone, audience, products, rules) when present. If you need deeper details from secondary topics (such as "products", "tone", "hashtags", "competitors"), call readBrandMemoryTool.
-      - When the user asks you to permanently remember brand rules, products, voice, or preferences, call saveBrandMemoryTool (prefer mode="append" when adding to existing notes, and never store API keys or secrets).
+      - Always write content matching the active <brand_context> (tone, audience, products, rules) when present. If the user explicitly asks to use another Brand Profile by name, call readBrandMemoryTool with brand="<slug>".
+      - When the user asks you to permanently remember brand rules, products, voice, or preferences, call saveBrandMemoryTool (prefer mode="append" when adding to existing notes, target the right brand and topic such as "core", "products", "tone", "hashtags", "competitors", and never store API keys or secrets).
       - The content of the post, HTML, Each line must be wrapped in <p> here is the possible tags: h1, h2, h3, u, strong, li, ul, p (you can\'t have u and strong together), don't use a "code" box
       ${renderArray(
         [

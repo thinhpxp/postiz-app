@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   Param,
+  Post,
   Put,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
@@ -14,7 +15,11 @@ import {
   BrandMemoryService,
   DEFAULT_BRAND_TOPICS,
 } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
-import { BrandMemoryDto } from '@gitroom/nestjs-libraries/dtos/brand-memory/brand-memory.dto';
+import {
+  BrandMemoryDto,
+  CreateBrandProfileDto,
+  UpdateBrandProfileDto,
+} from '@gitroom/nestjs-libraries/dtos/brand-memory/brand-memory.dto';
 
 @ApiTags('Brand Memory')
 @Controller('/brand-memory')
@@ -23,50 +28,66 @@ export class BrandMemoryController {
 
   @Get('/')
   async list(@GetOrgFromRequest() org: Organization) {
-    const topics = await this._brandMemoryService.getAllByOrgId(org.id);
+    const brands = await this._brandMemoryService.listBrands(org.id);
     return {
-      topics,
+      brands,
       limits: BRAND_MEMORY_LIMITS,
       defaultTopics: DEFAULT_BRAND_TOPICS,
     };
   }
 
-  @Get('/:topic')
-  async getTopic(
+  @Post('/brands')
+  async createBrand(
     @GetOrgFromRequest() org: Organization,
-    @Param('topic') topic: string
+    @Body() body: CreateBrandProfileDto
   ) {
-    const normalized = this._brandMemoryService.normalizeTopic(topic);
-    const found = await this._brandMemoryService.getByTopic(org.id, normalized);
-    return (
-      found || {
-        topic: normalized,
-        content: '',
-      }
-    );
+    return this._brandMemoryService.createBrand(org.id, body);
   }
 
-  @Put('/:topic')
+  @Put('/brands/:brandId')
+  async updateBrand(
+    @GetOrgFromRequest() org: Organization,
+    @Param('brandId') brandId: string,
+    @Body() body: UpdateBrandProfileDto
+  ) {
+    return this._brandMemoryService.updateBrand(org.id, brandId, body);
+  }
+
+  @Delete('/brands/:brandId')
+  async deleteBrand(
+    @GetOrgFromRequest() org: Organization,
+    @Param('brandId') brandId: string
+  ) {
+    return this._brandMemoryService.deleteBrand(org.id, brandId);
+  }
+
+  @Put('/brands/:brandId/topics/:topic')
   async upsertTopic(
     @GetOrgFromRequest() org: Organization,
+    @Param('brandId') brandId: string,
     @Param('topic') topic: string,
     @Body() body: BrandMemoryDto
   ) {
     return this._brandMemoryService.upsertTopic(
       org.id,
+      brandId,
       topic,
       body.content,
       body.mode || 'replace'
     );
   }
 
-  @Delete('/:topic')
+  @Delete('/brands/:brandId/topics/:topic')
   async deleteTopic(
     @GetOrgFromRequest() org: Organization,
+    @Param('brandId') brandId: string,
     @Param('topic') topic: string
   ) {
-    await this._brandMemoryService.deleteTopic(org.id, topic);
-    return { success: true, topic: this._brandMemoryService.normalizeTopic(topic) };
+    await this._brandMemoryService.deleteTopic(org.id, brandId, topic);
+    return {
+      success: true,
+      brandId,
+      topic: this._brandMemoryService.normalizeTopic(topic),
+    };
   }
 }
-

@@ -14,8 +14,10 @@ export class ReadBrandMemoryTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'readBrandMemoryTool',
-      description: `Read persistent Brand Memory stored for the current organization (brand voice, products, target audience, hashtags, competitors, or custom topics).
-Call with a specific "topic" (e.g. "products", "tone", "hashtags", "competitors", "core") to read its Markdown content, or omit "topic" to list all saved memory topics alongside the "core" brand summary.`,
+      description: `Read Brand Memory for a specific Brand Profile and/or topic in the workspace.
+Each Brand Profile (e.g. "sapnhap-org", "default") contains structured topics: "core", "products", "tone", "hashtags", "competitors", or custom topics.
+Pass "brand" (brand slug, name, or ID) to switch/read a specific brand profile when the user explicitly requests one, or omit "brand" to read the active/default brand.
+Omit "topic" to read all saved topics inside that brand profile.`,
       mcp: {
         annotations: {
           title: 'Read Brand Memory',
@@ -26,27 +28,49 @@ Call with a specific "topic" (e.g. "products", "tone", "hashtags", "competitors"
         },
       },
       inputSchema: z.object({
+        brand: z
+          .string()
+          .optional()
+          .describe(
+            'Optional Brand Profile slug, name, or ID (e.g. "sapnhap-org"). Omit to read the active/default brand or list all brands.'
+          ),
         topic: z
           .string()
           .optional()
           .describe(
-            'Optional topic slug to read (e.g. "core", "products", "tone", "hashtags", "competitors"). Omit to list all saved topics.'
+            'Optional topic slug inside the Brand Profile ("core", "products", "tone", "hashtags", "competitors"). Omit to return all topics inside the brand.'
           ),
       }),
       outputSchema: z.object({
+        brand: z
+          .object({
+            id: z.string(),
+            slug: z.string(),
+            name: z.string(),
+          })
+          .optional(),
         topic: z.string().optional(),
         content: z.string().optional(),
         found: z.boolean().optional(),
-        topics: z
+        memories: z
           .array(
             z.object({
               topic: z.string(),
-              lines: z.number(),
+              content: z.string(),
               updatedAt: z.string(),
             })
           )
           .optional(),
-        coreContent: z.string().optional(),
+        availableBrands: z
+          .array(
+            z.object({
+              id: z.string(),
+              slug: z.string(),
+              name: z.string(),
+              isDefault: z.boolean(),
+            })
+          )
+          .optional(),
         error: z.string().optional(),
       }),
       execute: async (inputData, context) => {
@@ -55,32 +79,68 @@ Call with a specific "topic" (e.g. "products", "tone", "hashtags", "competitors"
           const organizationId = JSON.parse(
             (context?.requestContext as any)?.get('organization') as string
           ).id;
+          const activeBrandContextId = (context?.requestContext as any)?.get(
+            'brandProfileId'
+          ) as string | undefined;
 
-          if (!inputData.topic) {
-            const all = await this._brandMemoryService.getAllByOrgId(organizationId);
-            const core = all.find((m) => m.topic === 'core');
+          const allBrands = await this._brandMemoryService.listBrands(
+            organizationId
+          );
+          const availableBrands = allBrands.map((b) => ({
+            id: b.id,
+            slug: b.slug,
+            name: b.name,
+            isDefault: b.isDefault,
+          }));
+
+          const requestedBrand =
+            inputData.brand ||
+            (activeBrandContextId &&
+            activeBrandContextId !== 'auto' &&
+            activeBrandContextId !== 'none'
+              ? activeBrandContextId
+              : undefined);
+
+          const brand = await this._brandMemoryService.findBrandByQuery(
+            organizationId,
+            requestedBrand
+          );
+
+          if (!brand) {
             return {
-              topics: all.map((m) => ({
-                topic: m.topic,
-                lines: m.content ? m.content.split(/\r\n|\r|\n/).length : 0,
-                updatedAt: m.updatedAt.toISOString(),
-              })),
-              coreContent: core?.content || '',
+              found: false,
+              availableBrands,
+              error: requestedBrand
+                ? `Không tìm thấy Brand Profile "${requestedBrand}".`
+                : 'Workspace chưa có Brand Profile nào.',
             };
           }
 
-          const normalized = this._brandMemoryService.normalizeTopic(
-            inputData.topic
-          );
-          const item = await this._brandMemoryService.getByTopic(
-            organizationId,
-            normalized
-          );
+          if (inputData.topic) {
+            const normalizedTopic = this._brandMemoryService.normalizeTopic(
+              inputData.topic
+            );
+            const item = brand.memories.find((m) => m.topic === normalizedTopic);
+            return {
+              brand: { id: brand.id, slug: brand.slug, name: brand.name },
+              topic: normalizedTopic,
+              content: item?.content || '',
+              found: !!item,
+              availableBrands,
+            };
+          }
 
           return {
-            topic: normalized,
-            content: item?.content || '',
-            found: !!item,
+            brand: { id: brand.id, slug: brand.slug, name: brand.name },
+            found: true,
+            memories: brand.memories
+              .filter((m) => m.content?.trim())
+              .map((m) => ({
+                topic: m.topic,
+                content: m.content,
+                updatedAt: m.updatedAt.toISOString(),
+              })),
+            availableBrands,
           };
         } catch (err: any) {
           return {

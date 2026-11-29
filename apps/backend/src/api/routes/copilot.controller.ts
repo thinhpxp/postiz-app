@@ -37,6 +37,7 @@ export type ChannelsContext = {
   integrations: string;
   organization: string;
   ui: string;
+  brandProfileId?: string;
 };
 
 // the copilot runtime writes its own CORS headers on the response, keep them aligned with main.ts
@@ -305,6 +306,10 @@ export class CopilotController {
 
     requestContext.set('organization', JSON.stringify(organization));
     requestContext.set('ui', 'true');
+    requestContext.set(
+      'brandProfileId',
+      req?.body?.body?.forwardedProps?.brandProfileId || 'auto'
+    );
 
     const agents = MastraAgent.getLocalAgents({
       resourceId: organization.id,

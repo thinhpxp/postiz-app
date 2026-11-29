@@ -14,10 +14,10 @@ export class SaveBrandMemoryTool implements AgentToolInterface {
   run() {
     return createTool({
       id: 'saveBrandMemoryTool',
-      description: `Save or update persistent Brand Memory for the current organization (brand identity, writing tone, products, hashtags, competitors, audience rules).
-Use topic "core" for concise always-on brand context (max 200 lines / 16KB), or secondary topics like "products", "tone", "hashtags", "competitors" for detailed notes.
-Set mode="append" when adding a new fact/rule so existing notes are preserved, or mode="replace" when organizing/rewriting the entire topic.
-Secrets and API keys are automatically redacted before saving.`,
+      description: `Save or update persistent Brand Memory for a specific Brand Profile and topic inside the current organization.
+Use "brand" to specify which Brand Profile (e.g. "sapnhap-org", "default") to save into (omit to target the currently active/default brand).
+Use "topic" = "core" (concise always-on summary, max 200 lines / 16KB), "products", "tone", "hashtags", "competitors", or a custom sub-topic.
+Set mode="append" when adding a new fact/rule to keep prior notes, or mode="replace" to rewrite the topic. Secrets/API keys are automatically redacted.`,
       mcp: {
         annotations: {
           title: 'Save Brand Memory',
@@ -28,10 +28,16 @@ Secrets and API keys are automatically redacted before saving.`,
         },
       },
       inputSchema: z.object({
+        brand: z
+          .string()
+          .optional()
+          .describe(
+            'Optional Brand Profile slug, name, or ID (e.g. "sapnhap-org"). Omit to use the active/default brand.'
+          ),
         topic: z
           .string()
           .describe(
-            'Topic slug: "core" (always loaded), "products", "tone", "hashtags", "competitors", or a short custom slug'
+            'Topic inside the Brand Profile: "core", "products", "tone", "hashtags", "competitors", or a short custom topic'
           ),
         content: z
           .string()
@@ -41,11 +47,18 @@ Secrets and API keys are automatically redacted before saving.`,
           .optional()
           .default('append')
           .describe(
-            'Use "append" to add new notes onto existing content, or "replace" to overwrite the whole topic'
+            'Use "append" to add new notes onto existing content, or "replace" to overwrite the topic'
           ),
       }),
       outputSchema: z.object({
         saved: z.boolean().optional(),
+        brand: z
+          .object({
+            id: z.string(),
+            slug: z.string(),
+            name: z.string(),
+          })
+          .optional(),
         topic: z.string().optional(),
         redactedSecrets: z.boolean().optional(),
         lines: z.number().optional(),
@@ -60,9 +73,21 @@ Secrets and API keys are automatically redacted before saving.`,
           const organizationId = JSON.parse(
             (context?.requestContext as any)?.get('organization') as string
           ).id;
+          const activeBrandContextId = (context?.requestContext as any)?.get(
+            'brandProfileId'
+          ) as string | undefined;
+
+          const targetBrand =
+            inputData.brand ||
+            (activeBrandContextId &&
+            activeBrandContextId !== 'auto' &&
+            activeBrandContextId !== 'none'
+              ? activeBrandContextId
+              : undefined);
 
           const result = await this._brandMemoryService.upsertTopic(
             organizationId,
+            targetBrand,
             inputData.topic,
             inputData.content,
             inputData.mode || 'append'
@@ -70,6 +95,7 @@ Secrets and API keys are automatically redacted before saving.`,
 
           return {
             saved: true,
+            brand: result.brand,
             topic: result.topic,
             redactedSecrets: result.redacted,
             lines: result.stats.lines,
