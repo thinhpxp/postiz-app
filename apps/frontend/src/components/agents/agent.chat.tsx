@@ -56,6 +56,7 @@ import {
   BrandMemoryListResponse,
   BrandMemoryModal,
 } from '@gitroom/frontend/components/agents/brand-memory.component';
+import { AiRoutinesModal } from '@gitroom/frontend/components/agents/ai-routines.component';
 
 export const AgentChat: FC = () => {
   const { backendUrl } = useVariables();
@@ -66,6 +67,16 @@ export const AgentChat: FC = () => {
 
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [showBrandMemoryModal, setShowBrandMemoryModal] = useState(false);
+  const [showRoutinesModal, setShowRoutinesModal] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('tab') === 'routines') {
+        setShowRoutinesModal(true);
+      }
+    }
+  }, []);
   const [brandMode, setBrandMode] = useState<string>('auto');
 
   const { data: brandData } = useSWR<BrandMemoryListResponse>(
@@ -255,6 +266,26 @@ export const AgentChat: FC = () => {
                 </svg>
                 <span>{t('brand_memory', 'Brand Memory')}</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setShowRoutinesModal(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover text-textColor border border-newTableBorder transition-all cursor-pointer shadow-sm"
+              >
+                <svg
+                  className="w-3.5 h-3.5 text-[#612BD3]"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                  />
+                </svg>
+                <span>{t('ai_routines', 'AI Routines')}</span>
+              </button>
               {aiConfig?.isAdmin && (
                 <button
                   type="button"
@@ -334,6 +365,11 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
         isOpen={showBrandMemoryModal}
         onClose={() => setShowBrandMemoryModal(false)}
         initialBrandId={effectiveBrandId}
+      />
+
+      <AiRoutinesModal
+        isOpen={showRoutinesModal}
+        onClose={() => setShowRoutinesModal(false)}
       />
     </>
   );

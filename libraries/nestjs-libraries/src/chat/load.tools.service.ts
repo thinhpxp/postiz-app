@@ -167,6 +167,9 @@ export class LoadToolsService {
           process.env.AI_APPROVAL_MODE ||
           'ask'
         ).trim();
+        const routineOutputMode: string = String(
+          requestContext.get('routineOutputMode' as never) || ''
+        ).trim();
         const timezone: string =
           ((requestContext.get('timezone' as never) as string) || 'UTC').trim();
         const brandProfileId: string =
@@ -308,12 +311,26 @@ ${inlinedParts.length > 0 ? inlinedParts.join('\n\n') + '\n\n' : ''}${notes.join
         - If approveAction returns approved=false, do NOT execute the write tool; acknowledge the rejection and follow the user's feedback.
       </approval_policy>`;
 
+        const routinePolicyBlock = routineOutputMode
+          ? `
+      <routine_policy mode="${routineOutputMode}">
+        ${
+          routineOutputMode === 'notify_only'
+            ? 'You are executing a scheduled background routine in "notify_only" mode. Research and summarize findings in text ONLY. Do NOT create, schedule, modify, or delete any posts or Brand Memory.'
+            : routineOutputMode === 'draft_only'
+            ? 'You are executing a scheduled background routine in "draft_only" mode. Research and create DRAFT posts ONLY (type="draft"). Never publish immediately and never overwrite Brand Memory.'
+            : 'You are executing a scheduled background routine in "auto_schedule" mode. Research, call resolveScheduleTimeTool for future UTC times, verify channel schemas, and schedule or draft posts cleanly. Never delete existing posts or overwrite Brand Memory.'
+        }
+      </routine_policy>`
+          : '';
+
         const timeCtx = formatTimeContext(timezone);
 
         return `
       ${timeCtx.block}
       ${brandContext}
       ${approvalPolicyBlock}
+      ${routinePolicyBlock}
 
       You operate as a structured AI Marketing Team organized into 4 specialized Tool Groups. Follow the workflow stages cleanly:
 

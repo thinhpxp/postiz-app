@@ -7,6 +7,7 @@ import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import {
   approvalRequiredOutputSchema,
   buildApprovalRequiredResponse,
+  checkRoutineOutputPolicy,
   requiresUserApproval,
 } from '@gitroom/nestjs-libraries/chat/approval.helper';
 
@@ -56,6 +57,10 @@ If the post cannot be deleted, the result contains output.errors explaining why.
       }),
       execute: async (inputData, context) => {
         checkAuth(inputData, context);
+        const routineCheck = checkRoutineOutputPolicy('delete_post', context);
+        if (!routineCheck.allowed) {
+          return { output: { errors: routineCheck.reason || 'Action blocked' } };
+        }
         const organizationId = JSON.parse(
           (context?.requestContext as any)?.get('organization') as string
         ).id;

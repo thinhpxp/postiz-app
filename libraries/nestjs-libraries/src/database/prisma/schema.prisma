@@ -40,6 +40,8 @@ model Organization {
   utmPresets          UtmPresets[]
   brandProfiles       BrandProfile[]
   brandMemories       BrandMemory[]
+  aiRoutines          AiRoutine[]
+  aiRoutineRuns       AiRoutineRun[]
   subscription        Subscription?
   tags                Tags[]
   thirdParty          ThirdParty[]
@@ -460,6 +462,7 @@ model BrandProfile {
   updatedAt      DateTime      @updatedAt
   organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memories       BrandMemory[]
+  aiRoutines     AiRoutine[]
 
   @@unique([organizationId, slug])
   @@index([organizationId])
@@ -480,6 +483,53 @@ model BrandMemory {
   @@unique([brandId, topic])
   @@index([organizationId])
   @@index([brandId])
+}
+
+model AiRoutine {
+  id                 String         @id @default(uuid())
+  organizationId     String
+  brandId            String?
+  name               String
+  description        String?
+  prompt             String         @db.Text
+  scheduleType       String         @default("weekly")
+  scheduleConfig     Json?
+  cronExpression     String?
+  timezone           String         @default("Asia/Ho_Chi_Minh")
+  outputMode         String         @default("draft_only")
+  integrationIds     Json?
+  isActive           Boolean        @default(false)
+  temporalScheduleId String?
+  lastRunAt          DateTime?
+  lastStatus         String?
+  lastError          String?        @db.Text
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  deletedAt          DateTime?
+  organization       Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  brand              BrandProfile?  @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  runs               AiRoutineRun[]
+
+  @@index([organizationId, deletedAt])
+  @@index([brandId])
+}
+
+model AiRoutineRun {
+  id             String       @id @default(uuid())
+  routineId      String
+  organizationId String
+  status         String       @default("running")
+  summary        String?      @db.Text
+  createdPostIds Json?
+  errorMessage   String?      @db.Text
+  triggeredBy    String       @default("schedule")
+  startedAt      DateTime     @default(now())
+  finishedAt     DateTime?
+  routine        AiRoutine    @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([routineId, startedAt])
+  @@index([organizationId, startedAt])
 }
 
 model Comments {

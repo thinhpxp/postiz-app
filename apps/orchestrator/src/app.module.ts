@@ -8,7 +8,9 @@ import { IntegrationsActivity } from '@gitroom/orchestrator/activities/integrati
 import { VideoActivity } from '@gitroom/orchestrator/activities/video.activity';
 import { MediaActivity } from '@gitroom/orchestrator/activities/media.activity';
 import { ClippingActivity } from '@gitroom/orchestrator/activities/clipping.activity';
+import { AiRoutineActivity } from '@gitroom/orchestrator/activities/ai.routine.activity';
 import { VideoModule } from '@gitroom/nestjs-libraries/videos/video.module';
+import { ChatModule } from '@gitroom/nestjs-libraries/chat/chat.module';
 import { HealthController } from '@gitroom/orchestrator/health.controller';
 
 const activities = [
@@ -19,11 +21,13 @@ const activities = [
   VideoActivity,
   MediaActivity,
   ClippingActivity,
+  AiRoutineActivity,
 ];
 @Module({
   imports: [
     DatabaseModule,
     VideoModule,
+    ChatModule,
     getTemporalModule(true, require.resolve('./workflows'), activities),
   ],
   controllers: [HealthController],

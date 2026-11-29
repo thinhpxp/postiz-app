@@ -1,0 +1,1078 @@
+'use client';
+
+import React, { FC, useCallback, useEffect, useMemo, useState } from 'react';
+import useSWR from 'swr';
+import clsx from 'clsx';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
+import type { BrandMemoryListResponse } from '@gitroom/frontend/components/agents/brand-memory.component';
+
+export type RoutineScheduleType = 'interval' | 'weekly' | 'cron' | 'once';
+export type RoutineOutputMode = 'draft_only' | 'notify_only' | 'auto_schedule';
+
+export interface AiRoutineTemplate {
+  key: string;
+  name: string;
+  description: string;
+  scheduleType: RoutineScheduleType;
+  scheduleConfig: {
+    everyHours?: number;
+    daysOfWeek?: number[];
+    hour?: number;
+    minute?: number;
+    runAt?: string;
+  };
+  outputMode: RoutineOutputMode;
+  prompt: string;
+}
+
+export interface AiRoutineRunItem {
+  id: string;
+  routineId: string;
+  status: string;
+  summary?: string | null;
+  createdPostIds?: Array<{
+    postId: string;
+    state?: string;
+    previewUrl?: string;
+    integrationId?: string;
+  }> | null;
+  errorMessage?: string | null;
+  triggeredBy: string;
+  startedAt: string;
+  finishedAt?: string | null;
+}
+
+export interface AiRoutineItem {
+  id: string;
+  name: string;
+  description?: string | null;
+  prompt: string;
+  brandId?: string | null;
+  brand?: { id: string; name: string; slug: string } | null;
+  scheduleType: RoutineScheduleType;
+  scheduleConfig?: {
+    everyHours?: number;
+    daysOfWeek?: number[];
+    hour?: number;
+    minute?: number;
+    runAt?: string;
+  } | null;
+  cronExpression?: string | null;
+  timezone: string;
+  outputMode: RoutineOutputMode;
+  integrationIds?: string[] | null;
+  isActive: boolean;
+  lastRunAt?: string | null;
+  lastStatus?: string | null;
+  lastError?: string | null;
+  runs?: AiRoutineRunItem[];
+}
+
+interface IntegrationItem {
+  id: string;
+  name: string;
+  providerIdentifier: string;
+  disabled?: boolean;
+}
+
+const WEEKDAY_OPTIONS = [
+  { value: 1, label: 'T2' },
+  { value: 2, label: 'T3' },
+  { value: 3, label: 'T4' },
+  { value: 4, label: 'T5' },
+  { value: 5, label: 'T6' },
+  { value: 6, label: 'T7' },
+  { value: 0, label: 'CN' },
+];
+
+const OUTPUT_MODE_META: Record<
+  RoutineOutputMode,
+  { label: string; desc: string; badgeClass: string }
+> = {
+  draft_only: {
+    label: 'Tạo bản nháp (Draft)',
+    desc: 'An toàn: tạo bài ở mục Nháp để bạn duyệt trước khi đăng.',
+    badgeClass: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
+  },
+  notify_only: {
+    label: 'Chỉ gửi thông báo',
+    desc: 'Chỉ tổng hợp & gửi thông báo trong Postiz, không tạo bài viết.',
+    badgeClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
+  },
+  auto_schedule: {
+    label: 'Tự động lên lịch / đăng',
+    desc: 'AI tự động gọi tool tạo lịch đăng trên các kênh đã chọn.',
+    badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+  },
+};
+
+function formatLocalDateTimeInput(iso?: string | null): string {
+  const date = iso ? new Date(iso) : new Date(Date.now() + 2 * 3600 * 1000);
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate()
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function describeSchedule(r: AiRoutineItem): string {
+  const cfg = r.scheduleConfig || {};
+  if (r.scheduleType === 'interval') {
+    return `Mỗi ${cfg.everyHours || 24} giờ`;
+  }
+  if (r.scheduleType === 'weekly') {
+    const days = (cfg.daysOfWeek || [1])
+      .map((d) => WEEKDAY_OPTIONS.find((w) => w.value === d)?.label || String(d))
+      .join(', ');
+    const hh = String(cfg.hour ?? 9).padStart(2, '0');
+    const mm = String(cfg.minute ?? 0).padStart(2, '0');
+    return `${days} lúc ${hh}:${mm} (${r.timezone})`;
+  }
+  if (r.scheduleType === 'once') {
+    return cfg.runAt
+      ? `Chạy 1 lần: ${new Date(cfg.runAt).toLocaleString('vi-VN')}`
+      : 'Chạy 1 lần';
+  }
+  return `Cron: ${r.cronExpression || '* * * * *'} (${r.timezone})`;
+}
+
+export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
+  compact = false,
+}) => {
+  const t = useT();
+  const fetch = useFetch();
+  const toaster = useToaster();
+  const decision = useDecisionModal();
+
+  const browserTz = useMemo(() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Ho_Chi_Minh';
+    } catch {
+      return 'Asia/Ho_Chi_Minh';
+    }
+  }, []);
+
+  const {
+    data,
+    mutate,
+    isLoading,
+  } = useSWR<{ routines: AiRoutineItem[]; templates: AiRoutineTemplate[] }>(
+    '/ai-routines',
+    async () => {
+      const res = await fetch('/ai-routines');
+      return res.json();
+    }
+  );
+
+  const { data: brandData } = useSWR<BrandMemoryListResponse>(
+    '/brand-memory',
+    async () => {
+      const res = await fetch('/brand-memory');
+      return res.json();
+    }
+  );
+
+  const { data: integrationData } = useSWR<{ integrations: IntegrationItem[] }>(
+    '/integrations/list',
+    async () => {
+      const res = await fetch('/integrations/list');
+      return res.json();
+    }
+  );
+
+  const routines = useMemo(() => data?.routines || [], [data]);
+  const templates = useMemo(() => data?.templates || [], [data]);
+  const brands = useMemo(() => brandData?.brands || [], [brandData]);
+  const integrations = useMemo(
+    () => (integrationData?.integrations || []).filter((i) => !i.disabled),
+    [integrationData]
+  );
+
+  const [showForm, setShowForm] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [brandId, setBrandId] = useState<string>('');
+  const [scheduleType, setScheduleType] =
+    useState<RoutineScheduleType>('weekly');
+  const [everyHours, setEveryHours] = useState(24);
+  const [daysOfWeek, setDaysOfWeek] = useState<number[]>([1]);
+  const [hour, setHour] = useState(9);
+  const [minute, setMinute] = useState(0);
+  const [runAtLocal, setRunAtLocal] = useState(formatLocalDateTimeInput());
+  const [cronExpression, setCronExpression] = useState('0 9 * * 1');
+  const [timezone, setTimezone] = useState(browserTz || 'Asia/Ho_Chi_Minh');
+  const [outputMode, setOutputMode] =
+    useState<RoutineOutputMode>('draft_only');
+  const [selectedChannels, setSelectedChannels] = useState<string[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
+  const [runningId, setRunningId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  const [historyRoutine, setHistoryRoutine] = useState<AiRoutineItem | null>(
+    null
+  );
+  const [runs, setRuns] = useState<AiRoutineRunItem[]>([]);
+  const [loadingRuns, setLoadingRuns] = useState(false);
+
+  const resetForm = useCallback(() => {
+    setEditingId(null);
+    setName('');
+    setDescription('');
+    setPrompt('');
+    setBrandId('');
+    setScheduleType('weekly');
+    setEveryHours(24);
+    setDaysOfWeek([1]);
+    setHour(9);
+    setMinute(0);
+    setRunAtLocal(formatLocalDateTimeInput());
+    setCronExpression('0 9 * * 1');
+    setTimezone(browserTz || 'Asia/Ho_Chi_Minh');
+    setOutputMode('draft_only');
+    setSelectedChannels([]);
+  }, [browserTz]);
+
+  const applyTemplate = useCallback(
+    (tpl: AiRoutineTemplate) => {
+      resetForm();
+      setShowForm(true);
+      setName(tpl.name);
+      setDescription(tpl.description);
+      setPrompt(tpl.prompt);
+      setScheduleType(tpl.scheduleType);
+      setOutputMode(tpl.outputMode);
+      if (tpl.scheduleConfig?.daysOfWeek) {
+        setDaysOfWeek(tpl.scheduleConfig.daysOfWeek);
+      }
+      if (typeof tpl.scheduleConfig?.hour === 'number') {
+        setHour(tpl.scheduleConfig.hour);
+      }
+      if (typeof tpl.scheduleConfig?.minute === 'number') {
+        setMinute(tpl.scheduleConfig.minute);
+      }
+      if (typeof tpl.scheduleConfig?.everyHours === 'number') {
+        setEveryHours(tpl.scheduleConfig.everyHours);
+      }
+    },
+    [resetForm]
+  );
+
+  const startEdit = useCallback((r: AiRoutineItem) => {
+    setEditingId(r.id);
+    setName(r.name);
+    setDescription(r.description || '');
+    setPrompt(r.prompt);
+    setBrandId(r.brandId || '');
+    setScheduleType(r.scheduleType);
+    setEveryHours(r.scheduleConfig?.everyHours || 24);
+    setDaysOfWeek(
+      r.scheduleConfig?.daysOfWeek?.length ? r.scheduleConfig.daysOfWeek : [1]
+    );
+    setHour(typeof r.scheduleConfig?.hour === 'number' ? r.scheduleConfig.hour : 9);
+    setMinute(
+      typeof r.scheduleConfig?.minute === 'number' ? r.scheduleConfig.minute : 0
+    );
+    setRunAtLocal(formatLocalDateTimeInput(r.scheduleConfig?.runAt));
+    setCronExpression(r.cronExpression || '0 9 * * 1');
+    setTimezone(r.timezone || 'Asia/Ho_Chi_Minh');
+    setOutputMode(r.outputMode);
+    setSelectedChannels(Array.isArray(r.integrationIds) ? r.integrationIds : []);
+    setShowForm(true);
+  }, []);
+
+  const toggleDay = (d: number) => {
+    setDaysOfWeek((prev) =>
+      prev.includes(d)
+        ? prev.length > 1
+          ? prev.filter((x) => x !== d)
+          : prev
+        : [...prev, d].sort((a, b) => a - b)
+    );
+  };
+
+  const toggleChannel = (id: string) => {
+    setSelectedChannels((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
+
+  const handleSave = async () => {
+    if (!name.trim() || !prompt.trim()) {
+      toaster.show('Vui lòng nhập Tên routine và Prompt hướng dẫn.', 'warning');
+      return;
+    }
+
+    const scheduleConfig: Record<string, any> = {};
+    if (scheduleType === 'interval') {
+      scheduleConfig.everyHours = Number(everyHours) || 24;
+    } else if (scheduleType === 'weekly') {
+      scheduleConfig.daysOfWeek = daysOfWeek;
+      scheduleConfig.hour = Number(hour) || 0;
+      scheduleConfig.minute = Number(minute) || 0;
+    } else if (scheduleType === 'once') {
+      const parsed = Date.parse(runAtLocal);
+      if (Number.isNaN(parsed)) {
+        toaster.show('Thời điểm chạy 1 lần không hợp lệ.', 'warning');
+        return;
+      }
+      scheduleConfig.runAt = new Date(parsed).toISOString();
+    }
+
+    try {
+      setIsSaving(true);
+      const body = {
+        name: name.trim(),
+        description: description.trim() || undefined,
+        prompt: prompt.trim(),
+        brandId: brandId || null,
+        scheduleType,
+        scheduleConfig,
+        cronExpression: scheduleType === 'cron' ? cronExpression.trim() : undefined,
+        timezone: timezone.trim() || 'Asia/Ho_Chi_Minh',
+        outputMode,
+        integrationIds: selectedChannels,
+      };
+
+      const res = await fetch(
+        editingId ? `/ai-routines/${editingId}` : '/ai-routines',
+        {
+          method: editingId ? 'PUT' : 'POST',
+          body: JSON.stringify(body),
+        }
+      );
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toaster.show(
+          err?.message || 'Không thể lưu AI Routine.',
+          'warning'
+        );
+        return;
+      }
+
+      toaster.show(
+        editingId
+          ? 'Đã cập nhật AI Routine!'
+          : 'Đã tạo AI Routine (ở trạng thái Tạm dừng để bạn chạy thử trước).',
+        'success'
+      );
+      setShowForm(false);
+      resetForm();
+      await mutate();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggle = async (r: AiRoutineItem) => {
+    try {
+      setTogglingId(r.id);
+      const res = await fetch(`/ai-routines/${r.id}/toggle`, {
+        method: 'POST',
+        body: JSON.stringify({ isActive: !r.isActive }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toaster.show(
+          err?.message || 'Không thể đổi trạng thái Routine.',
+          'warning'
+        );
+        return;
+      }
+      toaster.show(
+        !r.isActive ? 'Đã kích hoạt lịch chạy Temporal!' : 'Đã tạm dừng Routine.',
+        'success'
+      );
+      await mutate();
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleDelete = async (r: AiRoutineItem) => {
+    const ok = await decision.open({
+      title: t('delete_ai_routine', 'Xóa AI Routine'),
+      description: `Bạn có chắc muốn xóa "${r.name}" và hủy lịch Temporal liên kết không?`,
+      approveLabel: t('delete', 'Xóa'),
+      cancelLabel: t('cancel', 'Hủy'),
+      destructive: true,
+    });
+    if (!ok) return;
+
+    const res = await fetch(`/ai-routines/${r.id}`, { method: 'DELETE' });
+    if (res.ok) {
+      toaster.show('Đã xóa AI Routine.', 'success');
+      if (historyRoutine?.id === r.id) setHistoryRoutine(null);
+      await mutate();
+    } else {
+      toaster.show('Không thể xóa AI Routine.', 'warning');
+    }
+  };
+
+  const loadRuns = useCallback(
+    async (routineId: string) => {
+      try {
+        setLoadingRuns(true);
+        const res = await fetch(`/ai-routines/${routineId}/runs`);
+        const json = await res.json();
+        setRuns(json?.runs || []);
+      } finally {
+        setLoadingRuns(false);
+      }
+    },
+    [fetch]
+  );
+
+  const handleOpenHistory = async (r: AiRoutineItem) => {
+    setHistoryRoutine(r);
+    await loadRuns(r.id);
+  };
+
+  const handleRunNow = async (r: AiRoutineItem) => {
+    try {
+      setRunningId(r.id);
+      const res = await fetch(`/ai-routines/${r.id}/run`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        toaster.show(err?.message || 'Không thể chạy thử Routine.', 'warning');
+        return;
+      }
+      toaster.show(
+        `Đã gửi yêu cầu chạy thử "${r.name}". Mở Lịch sử để theo dõi kết quả!`,
+        'success'
+      );
+      setHistoryRoutine(r);
+      await loadRuns(r.id);
+      setTimeout(() => {
+        mutate();
+        loadRuns(r.id);
+      }, 4000);
+    } finally {
+      setRunningId(null);
+    }
+  };
+
+  useEffect(() => {
+    if (!historyRoutine) return;
+    const hasRunning = runs.some((x) => x.status === 'running');
+    if (!hasRunning) return;
+    const timer = setInterval(() => {
+      loadRuns(historyRoutine.id);
+      mutate();
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [historyRoutine, runs, loadRuns, mutate]);
+
+  return (
+    <div className="flex flex-col gap-4 w-full text-textColor">
+      {/* Header + Create */}
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <p className="text-xs text-textColor/70">
+            Lập lịch tác vụ AI chạy nền qua Temporal (tự tìm ý tưởng, tái chế bài cũ hoặc báo cáo tuần). Mặc định tạo mới ở trạng thái <strong>Tạm dừng</strong> để bạn chạy thử an toàn.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (showForm) {
+              setShowForm(false);
+              resetForm();
+            } else {
+              resetForm();
+              setShowForm(true);
+            }
+          }}
+          className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#612BD3] hover:opacity-90 text-white transition-opacity cursor-pointer"
+        >
+          {showForm ? 'Đóng trình soạn' : '+ Tạo AI Routine'}
+        </button>
+      </div>
+
+      {/* Quick templates */}
+      {templates.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-newBgColor border border-newTableBorder">
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-textColor/50 me-1">
+            Mẫu nhanh:
+          </span>
+          {templates.map((tpl) => (
+            <button
+              key={tpl.key}
+              type="button"
+              onClick={() => applyTemplate(tpl)}
+              title={tpl.description}
+              className="px-2.5 py-1 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer transition-colors"
+            >
+              + {tpl.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Editor form */}
+      {showForm && (
+        <div className="p-4 rounded-xl bg-newBgColor border border-[#612BD3]/40 flex flex-col gap-3.5">
+          <div className="text-sm font-semibold text-textColor">
+            {editingId ? 'Chỉnh sửa AI Routine' : 'Tạo AI Routine mới'}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-textColor/80">
+                Tên tác vụ *
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="VD: Bản tin sáng thứ Hai"
+                className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor focus:outline-none focus:border-[#612BD3]"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-textColor/80">
+                Brand Profile áp dụng
+              </label>
+              <select
+                value={brandId}
+                onChange={(e) => setBrandId(e.target.value)}
+                className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor focus:outline-none focus:border-[#612BD3]"
+              >
+                <option value="">Tự động (theo kênh / mặc định)</option>
+                {brands.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} ({b.slug})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label className="text-xs font-medium text-textColor/80">
+              Prompt hướng dẫn cho AI *
+            </label>
+            <textarea
+              rows={3}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Mô tả chi tiết những gì AI cần tìm hiểu, cách viết và lưu bài..."
+              className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor focus:outline-none focus:border-[#612BD3]"
+            />
+          </div>
+
+          {/* Schedule configuration */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-textColor/80">
+                Tần suất chạy
+              </label>
+              <select
+                value={scheduleType}
+                onChange={(e) =>
+                  setScheduleType(e.target.value as RoutineScheduleType)
+                }
+                className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor"
+              >
+                <option value="weekly">Hàng tuần (theo thứ & giờ)</option>
+                <option value="interval">Lặp theo khoảng giờ</option>
+                <option value="once">Chạy 1 lần (One-off)</option>
+                <option value="cron">Biểu thức Cron nâng cao</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-textColor/80">
+                Chế độ đầu ra
+              </label>
+              <select
+                value={outputMode}
+                onChange={(e) =>
+                  setOutputMode(e.target.value as RoutineOutputMode)
+                }
+                className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor"
+              >
+                <option value="draft_only">Chỉ tạo Draft (Khuyên dùng)</option>
+                <option value="notify_only">Chỉ gửi thông báo</option>
+                <option value="auto_schedule">Tự động lên lịch / đăng</option>
+              </select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="text-xs font-medium text-textColor/80">
+                Múi giờ
+              </label>
+              <input
+                type="text"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                placeholder="Asia/Ho_Chi_Minh"
+                className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor"
+              />
+            </div>
+          </div>
+
+          {/* Detailed schedule inputs */}
+          {scheduleType === 'weekly' && (
+            <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs text-textColor/70 me-1">Ngày:</span>
+                {WEEKDAY_OPTIONS.map((w) => (
+                  <button
+                    key={w.value}
+                    type="button"
+                    onClick={() => toggleDay(w.value)}
+                    className={clsx(
+                      'px-2.5 py-1 rounded text-xs font-medium border cursor-pointer',
+                      daysOfWeek.includes(w.value)
+                        ? 'bg-[#612BD3] text-white border-[#612BD3]'
+                        : 'bg-newBgColor text-textColor/70 border-newTableBorder'
+                    )}
+                  >
+                    {w.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs text-textColor/70">Giờ:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={hour}
+                  onChange={(e) => setHour(Number(e.target.value))}
+                  className="w-16 px-2 py-1 rounded text-xs bg-newBgColor border border-newTableBorder text-textColor"
+                />
+                <span>:</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={59}
+                  value={minute}
+                  onChange={(e) => setMinute(Number(e.target.value))}
+                  className="w-16 px-2 py-1 rounded text-xs bg-newBgColor border border-newTableBorder text-textColor"
+                />
+              </div>
+            </div>
+          )}
+
+          {scheduleType === 'interval' && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
+              <span className="text-xs text-textColor/70">Chạy lặp lại mỗi</span>
+              <input
+                type="number"
+                min={1}
+                max={168}
+                value={everyHours}
+                onChange={(e) => setEveryHours(Number(e.target.value))}
+                className="w-20 px-2.5 py-1 rounded text-xs bg-newBgColor border border-newTableBorder text-textColor"
+              />
+              <span className="text-xs text-textColor/70">giờ (1 - 168 giờ)</span>
+            </div>
+          )}
+
+          {scheduleType === 'once' && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
+              <span className="text-xs text-textColor/70">Thời điểm chạy:</span>
+              <input
+                type="datetime-local"
+                value={runAtLocal}
+                onChange={(e) => setRunAtLocal(e.target.value)}
+                className="px-2.5 py-1 rounded text-xs bg-newBgColor border border-newTableBorder text-textColor"
+              />
+            </div>
+          )}
+
+          {scheduleType === 'cron' && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
+              <span className="text-xs text-textColor/70">Cron (5 phần):</span>
+              <input
+                type="text"
+                value={cronExpression}
+                onChange={(e) => setCronExpression(e.target.value)}
+                placeholder="0 9 * * 1"
+                className="flex-1 px-2.5 py-1 rounded text-xs font-mono bg-newBgColor border border-newTableBorder text-textColor"
+              />
+            </div>
+          )}
+
+          {/* Output mode helper */}
+          <div className="text-[11px] text-textColor/65">
+            {OUTPUT_MODE_META[outputMode].desc}
+          </div>
+
+          {/* Target integrations */}
+          {integrations.length > 0 && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-medium text-textColor/80">
+                Kênh áp dụng (bỏ trống = AI dùng tất cả kênh đang kết nối):
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {integrations.map((ch) => {
+                  const selected = selectedChannels.includes(ch.id);
+                  return (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      onClick={() => toggleChannel(ch.id)}
+                      className={clsx(
+                        'px-2.5 py-1 rounded-lg text-xs border cursor-pointer transition-colors',
+                        selected
+                          ? 'bg-[#612BD3]/15 text-textColor border-[#612BD3]'
+                          : 'bg-newBgColorInner text-textColor/70 border-newTableBorder'
+                      )}
+                    >
+                      {ch.name} ({ch.providerIdentifier})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-newTableBorder">
+            <button
+              type="button"
+              onClick={() => {
+                setShowForm(false);
+                resetForm();
+              }}
+              className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handleSave}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#612BD3] hover:opacity-90 text-white cursor-pointer disabled:opacity-50"
+            >
+              {isSaving
+                ? 'Đang lưu...'
+                : editingId
+                ? 'Lưu thay đổi'
+                : 'Tạo Routine'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* List of Routines */}
+      {isLoading ? (
+        <div className="text-xs text-textColor/60 py-6 text-center">
+          Đang tải danh sách AI Routines...
+        </div>
+      ) : routines.length === 0 ? (
+        <div className="p-6 rounded-xl border border-dashed border-newTableBorder text-center text-xs text-textColor/60">
+          Chưa có AI Routine nào. Hãy chọn 1 mẫu nhanh ở trên hoặc nhấn <strong>+ Tạo AI Routine</strong> để bắt đầu.
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {routines.map((r) => {
+            const modeInfo = OUTPUT_MODE_META[r.outputMode] || OUTPUT_MODE_META.draft_only;
+            return (
+              <div
+                key={r.id}
+                className="p-4 rounded-xl bg-newBgColor border border-newTableBorder flex flex-col gap-2.5"
+              >
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-sm text-textColor">
+                        {r.name}
+                      </span>
+                      <span
+                        className={clsx(
+                          'text-[11px] font-medium px-2 py-0.5 rounded-full border',
+                          r.isActive
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                            : 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20'
+                        )}
+                      >
+                        {r.isActive ? 'Đang bật (Temporal)' : 'Tạm dừng'}
+                      </span>
+                      <span
+                        className={clsx(
+                          'text-[11px] font-medium px-2 py-0.5 rounded-full border',
+                          modeInfo.badgeClass
+                        )}
+                      >
+                        {modeInfo.label}
+                      </span>
+                      {r.brand && (
+                        <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">
+                          Brand: {r.brand.name}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs text-textColor/65">
+                      {describeSchedule(r)}
+                      {r.lastRunAt && (
+                        <span className="ms-2">
+                          · Lần chạy cuối: {new Date(r.lastRunAt).toLocaleString('vi-VN')} (
+                          {r.lastStatus || 'unknown'})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                    <button
+                      type="button"
+                      disabled={togglingId === r.id}
+                      onClick={() => handleToggle(r)}
+                      className={clsx(
+                        'px-2.5 py-1 rounded-lg text-xs font-medium border cursor-pointer transition-colors disabled:opacity-50',
+                        r.isActive
+                          ? 'bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20'
+                          : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
+                      )}
+                    >
+                      {r.isActive ? 'Tạm dừng' : 'Bật lịch'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={runningId === r.id}
+                      onClick={() => handleRunNow(r)}
+                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[#612BD3]/15 hover:bg-[#612BD3]/25 text-purple-300 border border-[#612BD3]/30 cursor-pointer disabled:opacity-50"
+                    >
+                      {runningId === r.id ? 'Đang gửi...' : 'Chạy thử ngay'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenHistory(r)}
+                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer"
+                    >
+                      Lịch sử
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startEdit(r)}
+                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer"
+                    >
+                      Sửa
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(r)}
+                      className="px-2.5 py-1 rounded-lg text-xs font-medium bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 cursor-pointer"
+                    >
+                      Xóa
+                    </button>
+                  </div>
+                </div>
+
+                {!compact && (
+                  <p className="text-xs text-textColor/80 line-clamp-2 whitespace-pre-wrap">
+                    {r.prompt}
+                  </p>
+                )}
+
+                {r.lastError && r.lastStatus === 'failed' && (
+                  <div className="text-[11px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-2.5 py-1.5">
+                    Lỗi gần nhất: {r.lastError}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Run History Panel */}
+      {historyRoutine && (
+        <div className="p-4 rounded-xl bg-newBgColor border border-newTableBorder flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-textColor">
+                Lịch sử chạy: {historyRoutine.name}
+              </h4>
+              <p className="text-[11px] text-textColor/60">
+                Hiển thị tối đa 30 lượt gần nhất và các bài viết được tạo.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => loadRuns(historyRoutine.id)}
+                className="px-2.5 py-1 rounded text-xs bg-btnSimple hover:bg-boxHover border border-newTableBorder cursor-pointer"
+              >
+                Làm mới
+              </button>
+              <button
+                type="button"
+                onClick={() => setHistoryRoutine(null)}
+                className="px-2.5 py-1 rounded text-xs bg-btnSimple hover:bg-boxHover border border-newTableBorder cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+
+          {loadingRuns ? (
+            <div className="text-xs text-textColor/60 py-3">Đang tải lịch sử...</div>
+          ) : runs.length === 0 ? (
+            <div className="text-xs text-textColor/60 py-3">
+              Chưa có lượt chạy nào. Nhấn <strong>Chạy thử ngay</strong> để kiểm tra!
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto pr-1">
+              {runs.map((run) => (
+                <div
+                  key={run.id}
+                  className="p-3 rounded-lg bg-newBgColorInner border border-newTableBorder flex flex-col gap-1.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={clsx(
+                          'px-2 py-0.5 rounded-full text-[11px] font-semibold',
+                          run.status === 'success'
+                            ? 'bg-emerald-500/15 text-emerald-400'
+                            : run.status === 'failed'
+                            ? 'bg-red-500/15 text-red-400'
+                            : run.status === 'running'
+                            ? 'bg-amber-500/15 text-amber-400 animate-pulse'
+                            : 'bg-zinc-500/15 text-zinc-400'
+                        )}
+                      >
+                        {run.status}
+                      </span>
+                      <span className="text-textColor/60">
+                        ({run.triggeredBy === 'manual' ? 'Chạy thử' : 'Định kỳ'})
+                      </span>
+                    </div>
+                    <span className="text-textColor/60">
+                      {new Date(run.startedAt).toLocaleString('vi-VN')}
+                    </span>
+                  </div>
+
+                  {run.summary && (
+                    <div className="text-textColor/85 whitespace-pre-wrap leading-relaxed">
+                      {run.summary}
+                    </div>
+                  )}
+
+                  {run.errorMessage && (
+                    <div className="text-red-400 whitespace-pre-wrap">
+                      Lỗi: {run.errorMessage}
+                    </div>
+                  )}
+
+                  {Array.isArray(run.createdPostIds) &&
+                    run.createdPostIds.length > 0 && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {run.createdPostIds.map((item) => (
+                          <a
+                            key={item.postId}
+                            href={item.previewUrl || `/p/${item.postId}?share=true`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2 py-0.5 rounded bg-[#612BD3]/15 text-purple-300 border border-[#612BD3]/30 hover:underline text-[11px]"
+                          >
+                            Xem bài ({item.state || 'DRAFT'})
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const AiRoutinesSettingsCard: FC = () => {
+  const t = useT();
+  return (
+    <div className="border border-newTableBorder rounded-[12px] p-[24px] bg-newBgColorInner flex flex-col gap-[16px]">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <div>
+          <h3 className="text-[18px] font-semibold text-textColor">
+            {t('ai_routines_title', 'AI Routines (Lập lịch tác vụ AI)')}
+          </h3>
+          <p className="text-[13px] text-customColor18">
+            {t(
+              'ai_routines_subtitle',
+              'Tự động chạy AI theo lịch Temporal hàng tuần, theo giờ hoặc 1 lần.'
+            )}
+          </p>
+        </div>
+      </div>
+      <AiRoutinesManager />
+    </div>
+  );
+};
+
+export const AiRoutinesModal: FC<{
+  isOpen: boolean;
+  onClose: () => void;
+}> = ({ isOpen, onClose }) => {
+  const t = useT();
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+      <div className="bg-newBgColor border border-newTableBorder rounded-2xl p-6 max-w-4xl w-full shadow-2xl relative max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-4 border-b border-newTableBorder mb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-[#612BD3]/10 text-[#612BD3] flex items-center justify-center">
+              <svg
+                className="w-5 h-5"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+            </div>
+            <div>
+              <h3 className="font-semibold text-base text-textColor">
+                {t('ai_routines_title', 'AI Routines (Tác vụ AI tự động)')}
+              </h3>
+              <p className="text-xs text-textColor/60">
+                Quản lý lịch chạy nền AI, chạy thử nghiệm và xem nhật ký thực thi.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-textColor/60 hover:text-textColor p-1 cursor-pointer"
+          >
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </button>
+        </div>
+
+        <AiRoutinesManager />
+      </div>
+    </div>
+  );
+};
+

@@ -6,6 +6,7 @@ import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
 import {
   buildApprovalRequiredResponse,
+  checkRoutineOutputPolicy,
   requiresUserApproval,
 } from '@gitroom/nestjs-libraries/chat/approval.helper';
 
@@ -85,6 +86,13 @@ Set mode="append" when adding a new fact/rule to keep prior notes, or mode="repl
       }),
       execute: async (inputData, context) => {
         checkAuth(inputData, context);
+        const routineCheck = checkRoutineOutputPolicy(
+          'save_brand_memory',
+          context
+        );
+        if (!routineCheck.allowed) {
+          return { saved: false, error: routineCheck.reason || 'Action blocked' };
+        }
         try {
           const organizationId = JSON.parse(
             (context?.requestContext as any)?.get('organization') as string

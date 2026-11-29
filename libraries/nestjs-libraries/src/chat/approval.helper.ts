@@ -58,6 +58,54 @@ export function requiresUserApproval(
   return { required: true, approvalMode };
 }
 
+export function checkRoutineOutputPolicy(
+  actionKind: ApprovalActionKind,
+  context: any
+): { allowed: boolean; coerceToDraft?: boolean; reason?: string } {
+  const rawMode = String(
+    (context?.requestContext as any)?.get('routineOutputMode') || ''
+  ).trim();
+  if (!rawMode) {
+    return { allowed: true };
+  }
+  if (rawMode === 'notify_only') {
+    return {
+      allowed: false,
+      reason:
+        'Action blocked: Routine outputMode is "notify_only". Summarize findings in text only without creating, updating, or deleting posts or Brand Memory.',
+    };
+  }
+  if (rawMode === 'draft_only') {
+    if (actionKind === 'draft_post') {
+      return { allowed: true };
+    }
+    if (actionKind === 'schedule_post' || actionKind === 'publish_now') {
+      return {
+        allowed: true,
+        coerceToDraft: true,
+        reason:
+          'Routine outputMode is "draft_only"; coerced post type to "draft".',
+      };
+    }
+    return {
+      allowed: false,
+      reason:
+        'Action blocked: Routine outputMode is "draft_only"; only creating drafts is permitted in background runs.',
+    };
+  }
+  if (rawMode === 'auto_schedule') {
+    if (actionKind === 'delete_post' || actionKind === 'save_brand_memory') {
+      return {
+        allowed: false,
+        reason:
+          'Action blocked: Background routines cannot delete existing posts or overwrite Brand Memory.',
+      };
+    }
+    return { allowed: true };
+  }
+  return { allowed: true };
+}
+
 export function buildApprovalRequiredResponse(params: {
   approvalMode: AiApprovalMode;
   actionType: ApprovalActionKind;

@@ -12,6 +12,7 @@ import {
   approvalRequiredOutputSchema,
   ApprovalActionKind,
   buildApprovalRequiredResponse,
+  checkRoutineOutputPolicy,
   requiresUserApproval,
 } from '@gitroom/nestjs-libraries/chat/approval.helper';
 import {
@@ -195,18 +196,38 @@ If validation fails, the result contains output.errors describing what to fix; t
           'approvedScheduleUtc'
         ) as string | undefined;
 
-        const effectivePosts = inputData.socialPost.map((p: any, idx: number) => {
+        const effectivePosts = [];
+        for (let idx = 0; idx < inputData.socialPost.length; idx++) {
+          const next = { ...inputData.socialPost[idx] };
+          const routineCheck = checkRoutineOutputPolicy(
+            next.type === 'now'
+              ? 'publish_now'
+              : next.type === 'schedule'
+              ? 'schedule_post'
+              : 'draft_post',
+            context
+          );
+          if (!routineCheck.allowed) {
+            return {
+              output: {
+                errors: routineCheck.reason || 'Action blocked by routine policy',
+              },
+            };
+          }
+          if (routineCheck.coerceToDraft && next.type !== 'draft') {
+            next.type = 'draft';
+          }
           if (
             idx === 0 &&
             inputData.socialPost.length === 1 &&
             inputData.approved === true &&
             approvedScheduleUtc &&
-            p.type === 'schedule'
+            next.type === 'schedule'
           ) {
-            return { ...p, date: approvedScheduleUtc };
+            next.date = approvedScheduleUtc;
           }
-          return { ...p };
-        });
+          effectivePosts.push(next);
+        }
 
         const finalOutput = [];
 

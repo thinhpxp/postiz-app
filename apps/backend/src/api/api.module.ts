@@ -51,6 +51,7 @@ import { AnnouncementsController } from '@gitroom/backend/api/routes/announcemen
 import { AdminController } from '@gitroom/backend/api/routes/admin.controller';
 import { PlatformConfigController } from '@gitroom/backend/api/routes/platform-config.controller';
 import { BrandMemoryController } from '@gitroom/backend/api/routes/brand-memory.controller';
+import { AiRoutinesController } from '@gitroom/backend/api/routes/ai-routines.controller';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
 import { GithubProvider } from '@gitroom/backend/services/auth/providers/github.provider';
 import { GoogleProvider } from '@gitroom/backend/services/auth/providers/google.provider';
@@ -84,6 +85,7 @@ const authenticatedController = [
   AdminController,
   PlatformConfigController,
   BrandMemoryController,
+  AiRoutinesController,
 ];
 @Module({
   imports: [UploadModule],

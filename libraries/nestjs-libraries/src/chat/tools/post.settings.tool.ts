@@ -7,6 +7,7 @@ import { checkAuth } from '@gitroom/nestjs-libraries/chat/auth.context';
 import {
   approvalRequiredOutputSchema,
   buildApprovalRequiredResponse,
+  checkRoutineOutputPolicy,
   requiresUserApproval,
 } from '@gitroom/nestjs-libraries/chat/approval.helper';
 
@@ -71,6 +72,13 @@ If validation fails, the result contains output.errors describing what to fix; t
       }),
       execute: async (inputData, context) => {
         checkAuth(inputData, context);
+        const routineCheck = checkRoutineOutputPolicy(
+          'update_post_settings',
+          context
+        );
+        if (!routineCheck.allowed) {
+          return { output: { errors: routineCheck.reason || 'Action blocked' } };
+        }
         const organizationId = JSON.parse(
           (context?.requestContext as any)?.get('organization') as string
         ).id;

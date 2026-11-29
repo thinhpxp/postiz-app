@@ -12,6 +12,7 @@ import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal'
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
 import { AiAssistantSettingsCard } from '@gitroom/frontend/components/agents/ai.config.component';
 import { BrandMemorySettingsCard } from '@gitroom/frontend/components/agents/brand-memory.component';
+import { AiRoutinesSettingsCard } from '@gitroom/frontend/components/agents/ai-routines.component';
 import clsx from 'clsx';
 
 // Remote clients can't set headers, they get a URL to paste (hint = where)
@@ -945,6 +946,9 @@ export const PublicComponent = () => {
 
       {/* Brand / Workspace Memory Configuration */}
       <BrandMemorySettingsCard />
+
+      {/* Scheduled AI Routines */}
+      <AiRoutinesSettingsCard />
 
       {/* Postiz API Key & MCP Server / CLI for External Agents */}
       <PublicApiContent />
