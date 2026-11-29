@@ -144,7 +144,10 @@ export class LoadToolsService {
 
               for (const mem of nonEmptyMemories) {
                 const body = mem.content.trim();
-                const section = `### Topic: ${mem.topic}\n${body}`;
+                const heading = mem.title
+                  ? `${mem.title} (${mem.topic})`
+                  : mem.topic;
+                const section = `### Topic: ${heading}\n${body}`;
                 const sectionBytes = Buffer.byteLength(section, 'utf8');
                 const sectionLines = section.split(/\r\n|\r|\n/).length;
 

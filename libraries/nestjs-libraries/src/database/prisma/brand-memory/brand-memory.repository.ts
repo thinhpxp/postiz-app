@@ -121,7 +121,8 @@ export class BrandMemoryRepository {
     organizationId: string,
     brandId: string,
     topic: string,
-    content: string
+    content: string,
+    title?: string
   ) {
     return this._brandMemory.model.brandMemory.upsert({
       where: {
@@ -130,11 +131,15 @@ export class BrandMemoryRepository {
           topic,
         },
       },
-      update: { content },
+      update: {
+        content,
+        ...(title !== undefined ? { title: title || null } : {}),
+      },
       create: {
         organizationId,
         brandId,
         topic,
+        title: title || null,
         content,
       },
     });

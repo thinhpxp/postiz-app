@@ -470,6 +470,7 @@ model BrandMemory {
   organizationId String
   brandId        String
   topic          String
+  title          String?
   content        String       @db.Text
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt

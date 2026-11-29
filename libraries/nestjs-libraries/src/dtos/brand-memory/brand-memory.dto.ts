@@ -12,6 +12,10 @@ export class BrandMemoryDto {
   content: string;
 
   @IsOptional()
+  @IsString()
+  title?: string;
+
+  @IsOptional()
   @IsIn(['replace', 'append'])
   mode?: 'replace' | 'append';
 }

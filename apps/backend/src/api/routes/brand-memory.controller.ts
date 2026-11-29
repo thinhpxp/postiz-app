@@ -73,7 +73,8 @@ export class BrandMemoryController {
       brandId,
       topic,
       body.content,
-      body.mode || 'replace'
+      body.mode || 'replace',
+      body.title
     );
   }
 

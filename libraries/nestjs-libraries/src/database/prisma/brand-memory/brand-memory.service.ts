@@ -313,7 +313,8 @@ export class BrandMemoryService {
     brandIdOrSlug: string | undefined,
     rawTopic: string,
     rawContent: string,
-    mode: 'replace' | 'append' = 'replace'
+    mode: 'replace' | 'append' = 'replace',
+    rawTitle?: string
   ) {
     const brand = await this.findBrandByQuery(organizationId, brandIdOrSlug);
     if (!brand) {
@@ -323,6 +324,7 @@ export class BrandMemoryService {
     }
 
     const topic = this.normalizeTopic(rawTopic);
+    const cleanTitle = rawTitle?.trim()?.slice(0, 80);
     let combinedContent = (rawContent ?? '').trimEnd();
 
     if (mode === 'append') {
@@ -344,7 +346,7 @@ export class BrandMemoryService {
 
     if (lines > maxLines || bytes > maxBytes) {
       throw new BadRequestException(
-        `Topic "${topic}" trong Brand "${brand.name}" vượt giới hạn cho phép (${lines}/${maxLines} dòng, ${bytes}/${maxBytes} bytes). Hãy rút gọn hoặc chia sang topic phụ như "products", "tone", "hashtags".`
+        `Topic "${cleanTitle || topic}" trong Brand "${brand.name}" vượt giới hạn cho phép (${lines}/${maxLines} dòng, ${bytes}/${maxBytes} bytes). Hãy rút gọn hoặc chia sang topic phụ như "products", "tone", "hashtags".`
       );
     }
 
@@ -352,7 +354,8 @@ export class BrandMemoryService {
       organizationId,
       brand.id,
       topic,
-      redactedText
+      redactedText,
+      cleanTitle
     );
 
     return {

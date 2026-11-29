@@ -12,6 +12,7 @@ export interface BrandMemoryItem {
   id: string;
   brandId: string;
   topic: string;
+  title?: string | null;
   content: string;
   updatedAt: string;
 }
@@ -87,6 +88,17 @@ const PRESET_TOPICS: Array<{
 
 const TOPIC_LABEL_MAP = new Map(PRESET_TOPICS.map((p) => [p.id, p]));
 
+const normalizeVietnameseSlug = (input: string) =>
+  input
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50);
+
 const getUtf8Bytes = (text: string) =>
   typeof TextEncoder !== 'undefined'
     ? new TextEncoder().encode(text).length
@@ -142,6 +154,9 @@ export const BrandMemorySettingsCard: FC<{
   // Custom topic inside active brand
   const [showNewTopicInput, setShowNewTopicInput] = useState(false);
   const [newTopicName, setNewTopicName] = useState('');
+  const [customTopicTitles, setCustomTopicTitles] = useState<
+    Record<string, Record<string, string>>
+  >({});
 
   // Action flags
   const [isSavingBrandMeta, setIsSavingBrandMeta] = useState(false);
@@ -185,8 +200,15 @@ export const BrandMemorySettingsCard: FC<{
     for (const item of activeBrand?.memories || []) {
       ids.add(item.topic);
     }
+    if (activeBrand) {
+      for (const topicId of Object.keys(
+        customTopicTitles[activeBrand.id] || {}
+      )) {
+        ids.add(topicId);
+      }
+    }
     return Array.from(ids);
-  }, [activeBrand]);
+  }, [activeBrand, customTopicTitles]);
 
   useEffect(() => {
     const existing = savedTopicsMap.get(activeTopic);
@@ -323,23 +345,41 @@ export const BrandMemorySettingsCard: FC<{
     }
   };
 
+  const getTopicDisplayLabel = (topicId: string) => {
+    const preset = TOPIC_LABEL_MAP.get(topicId);
+    if (preset) return preset.label;
+    const savedTitle = activeBrand?.memories?.find(
+      (m) => m.topic === topicId
+    )?.title;
+    const draftTitle = activeBrand
+      ? customTopicTitles[activeBrand.id]?.[topicId]
+      : undefined;
+    return savedTitle || draftTitle || topicId;
+  };
+
   const handleCreateTopic = () => {
-    const slug = newTopicName
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 50);
+    const rawTitle = newTopicName.trim().slice(0, 80);
+    const slug = normalizeVietnameseSlug(rawTitle);
 
     if (!slug) {
       toaster.show(
         t(
           'brand_memory_invalid_topic',
-          'Tên chủ đề con không hợp lệ (dùng chữ không dấu, số, dấu -).'
+          'Tên chủ đề con không hợp lệ (cần ít nhất 1 chữ cái hoặc số).'
         ),
         'warning'
       );
       return;
+    }
+
+    if (activeBrand && rawTitle && !TOPIC_LABEL_MAP.has(slug)) {
+      setCustomTopicTitles((prev) => ({
+        ...prev,
+        [activeBrand.id]: {
+          ...(prev[activeBrand.id] || {}),
+          [slug]: rawTitle,
+        },
+      }));
     }
 
     setActiveTopic(slug);
@@ -362,6 +402,12 @@ export const BrandMemorySettingsCard: FC<{
       return;
     }
 
+    const customTitle = TOPIC_LABEL_MAP.has(activeTopic)
+      ? undefined
+      : activeBrand.memories?.find((m) => m.topic === activeTopic)?.title ||
+        customTopicTitles[activeBrand.id]?.[activeTopic];
+    const displayLabel = getTopicDisplayLabel(activeTopic);
+
     try {
       setIsSavingTopic(true);
       const res = await fetch(
@@ -370,7 +416,11 @@ export const BrandMemorySettingsCard: FC<{
         )}`,
         {
           method: 'PUT',
-          body: JSON.stringify({ content, mode: 'replace' }),
+          body: JSON.stringify({
+            content,
+            ...(customTitle ? { title: customTitle } : {}),
+            mode: 'replace',
+          }),
         }
       );
 
@@ -397,7 +447,7 @@ export const BrandMemorySettingsCard: FC<{
         toaster.show(
           t(
             'brand_memory_saved',
-            `Đã lưu [${activeBrand.name} → ${activeTopic}] thành công!`
+            `Đã lưu [${activeBrand.name} → ${displayLabel}] thành công!`
           ),
           'success'
         );
@@ -411,10 +461,11 @@ export const BrandMemorySettingsCard: FC<{
 
   const handleDeleteTopic = async () => {
     if (!activeBrand) return;
+    const displayLabel = getTopicDisplayLabel(activeTopic);
     const ok = await deleteDialog(
       t(
         'brand_memory_delete_confirm',
-        `Xóa nội dung chủ đề "${activeTopic}" trong Brand "${activeBrand.name}"?`
+        `Xóa nội dung chủ đề "${displayLabel}" trong Brand "${activeBrand.name}"?`
       )
     );
     if (!ok) return;
@@ -432,11 +483,16 @@ export const BrandMemorySettingsCard: FC<{
       }
       await mutate();
       setContent('');
+      setCustomTopicTitles((prev) => {
+        const currentBrandTopics = { ...(prev[activeBrand.id] || {}) };
+        delete currentBrandTopics[activeTopic];
+        return { ...prev, [activeBrand.id]: currentBrandTopics };
+      });
       if (!TOPIC_LABEL_MAP.has(activeTopic)) {
         setActiveTopic('core');
       }
       toaster.show(
-        t('brand_memory_deleted', `Đã xóa chủ đề "${activeTopic}".`),
+        t('brand_memory_deleted', `Đã xóa chủ đề "${displayLabel}".`),
         'success'
       );
     } catch (err: any) {
@@ -747,8 +803,8 @@ export const BrandMemorySettingsCard: FC<{
                     handleCreateTopic();
                   }
                 }}
-                placeholder="vd: pricing, faq, promotions..."
-                className="flex-1 bg-newBgColorInner border border-newBorder rounded-[8px] px-[12px] py-[7px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] font-mono"
+                placeholder="vd: Nguồn quy định nhà nước, Bảng giá..."
+                className="flex-1 bg-newBgColorInner border border-newBorder rounded-[8px] px-[12px] py-[7px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3]"
               />
               <button
                 type="button"
@@ -762,7 +818,6 @@ export const BrandMemorySettingsCard: FC<{
 
           <div className="flex flex-wrap gap-[6px]">
             {allTopicIds.map((topicId) => {
-              const preset = TOPIC_LABEL_MAP.get(topicId);
               const saved = savedTopicsMap.get(topicId);
               const hasContent = !!saved?.content?.trim();
 
@@ -770,6 +825,7 @@ export const BrandMemorySettingsCard: FC<{
                 <button
                   key={topicId}
                   type="button"
+                  title={topicId}
                   onClick={() => setActiveTopic(topicId)}
                   className={clsx(
                     'px-[12px] py-[6px] rounded-[8px] text-[12px] font-[600] transition-colors border flex items-center gap-[6px] cursor-pointer',
@@ -778,7 +834,7 @@ export const BrandMemorySettingsCard: FC<{
                       : 'bg-newBgColorInner text-customColor18 hover:text-textColor hover:bg-boxHover border-newBorder'
                   )}
                 >
-                  <span>{preset?.label || topicId}</span>
+                  <span>{getTopicDisplayLabel(topicId)}</span>
                   {topicId === 'core' && (
                     <span
                       className={clsx(
@@ -809,7 +865,7 @@ export const BrandMemorySettingsCard: FC<{
         <div className="flex items-center justify-between gap-[8px] flex-wrap text-[12px] text-customColor18">
           <span>
             {topicMeta?.desc ||
-              `Chủ đề con "${activeTopic}" thuộc Brand "${activeBrand?.name || ''}".`}
+              `Chủ đề con "${getTopicDisplayLabel(activeTopic)}" thuộc Brand "${activeBrand?.name || ''}".`}
           </span>
           {!content.trim() && topicMeta?.template && (
             <button
