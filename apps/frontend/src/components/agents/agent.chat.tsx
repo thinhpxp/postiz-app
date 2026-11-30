@@ -439,12 +439,32 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
   const setMessagesRef = useRef(setMessages);
   setMessagesRef.current = setMessages;
   const restoreAttemptsRef = useRef(0);
+  const restoreTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [loadVersion, setLoadVersion] = useState(0);
+  // dbMessages: plain serializable DB data only — NEVER overwritten with live CopilotKit messages
+  const dbMessages = useRef<LoadedChatMessage[]>([]);
   const loaded = useRef<{
     id: string;
-    messages: LoadedChatMessage[];
     ready: boolean;
   } | null>(null);
+
+  /** Safely call setMessages, catching DataCloneError from CopilotKit's structuredClone_ */
+  const safeSetMessages = useCallback(
+    (list: LoadedChatMessage[]) => {
+      // Ensure each object is a plain serializable clone — no functions, no class instances
+      const safe = list.map((m) => ({
+        id: m.id,
+        role: m.role as 'user' | 'assistant' | 'system',
+        content: typeof m.content === 'string' ? m.content : String(m.content ?? ''),
+      }));
+      try {
+        setMessagesRef.current(safe as any);
+      } catch (e) {
+        console.warn('[LoadMessages] setMessages failed (DataCloneError?):', e);
+      }
+    },
+    []
+  );
 
   const loadMessages = useCallback(
     async (idToSet: string) => {
@@ -468,63 +488,92 @@ const LoadMessages: FC<{ id: string }> = ({ id }) => {
               content: text,
             };
           })
-          .filter((m): m is LoadedChatMessage => m !== null);
+          .filter(
+            (m: LoadedChatMessage | null): m is LoadedChatMessage => m !== null
+          );
 
         if (currentId.current !== idToSet) {
           return;
         }
 
-        loaded.current = { id: idToSet, messages: list, ready: true };
+        // Store plain DB data; do NOT mix with live CopilotKit messages
+        dbMessages.current = list;
+        loaded.current = { id: idToSet, ready: true };
         restoreAttemptsRef.current = 0;
-        if (agentRef.current) {
-          setMessagesRef.current(list as any);
+
+        // Delay slightly to let connectAgent finish its own setMessages([]) call first,
+        // then we overwrite with the restored history.
+        if (restoreTimerRef.current) {
+          clearTimeout(restoreTimerRef.current);
         }
-        setLoadVersion((v) => v + 1);
+        restoreTimerRef.current = setTimeout(() => {
+          restoreTimerRef.current = null;
+          if (currentId.current !== idToSet) return;
+          safeSetMessages(list);
+          setLoadVersion((v) => v + 1);
+        }, 150);
       } catch (err) {
-        console.error('Failed to load conversation messages:', err);
+        console.error('[LoadMessages] Failed to load conversation messages:', err);
       }
     },
-    [fetch]
+    [fetch, safeSetMessages]
   );
 
   useEffect(() => {
     currentId.current = id;
     restoreAttemptsRef.current = 0;
+    dbMessages.current = [];
+    if (restoreTimerRef.current) {
+      clearTimeout(restoreTimerRef.current);
+      restoreTimerRef.current = null;
+    }
     if (id === 'new') {
-      loaded.current = { id, messages: [], ready: true };
-      if (agentRef.current) {
-        setMessagesRef.current([]);
-      }
-      return;
+      loaded.current = { id, ready: true };
+      // Clear any stale messages from previous conversation
+      try { setMessagesRef.current([]); } catch (_) { /* ignore */ }
+      return () => {
+        if (restoreTimerRef.current) {
+          clearTimeout(restoreTimerRef.current);
+          restoreTimerRef.current = null;
+        }
+      };
     }
-    loaded.current = { id, messages: [], ready: false };
-    if (agentRef.current) {
-      setMessagesRef.current([]);
-    }
+    loaded.current = { id, ready: false };
+    try { setMessagesRef.current([]); } catch (_) { /* ignore */ }
     loadMessages(id);
+    return () => {
+      if (restoreTimerRef.current) {
+        clearTimeout(restoreTimerRef.current);
+        restoreTimerRef.current = null;
+      }
+    };
   }, [id, loadMessages]);
 
-  // CopilotKit v1.72 stores CopilotChat messages on `agent.messages` (not legacy
-  // CopilotMessagesContext) and resets them during `connectAgent` on thread switches.
+  // Guard: if connectAgent resets messages to [] after our restore, re-apply DB messages.
+  // We only retry if we have DB data and messages are empty.
+  // We do NOT store live CopilotKit messages back into dbMessages (avoids function pollution).
   useEffect(() => {
     if (!loaded.current || loaded.current.id !== id || !loaded.current.ready) {
       return;
     }
-
-    if (messages.length > 0) {
-      loaded.current.messages = messages as any;
+    // id === 'new': nothing to restore
+    if (id === 'new' || dbMessages.current.length === 0) {
       return;
     }
-
-    if (
-      agent &&
-      loaded.current.messages.length > 0 &&
-      restoreAttemptsRef.current < 5
-    ) {
-      restoreAttemptsRef.current += 1;
-      setMessages(loaded.current.messages as any);
+    // messages already populated — no need to restore
+    if (messages.length > 0) {
+      return;
     }
-  }, [messages, id, agent, isAvailable, loadVersion, setMessages]);
+    // agent not ready yet
+    if (!agent || !isAvailable) {
+      return;
+    }
+    if (restoreAttemptsRef.current >= 3) {
+      return;
+    }
+    restoreAttemptsRef.current += 1;
+    safeSetMessages(dbMessages.current);
+  }, [messages, id, agent, isAvailable, loadVersion, safeSetMessages]);
 
   return null;
 };
