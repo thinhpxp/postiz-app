@@ -1637,6 +1637,17 @@ export const AiAssistantSettingsCard: FC = () => {
               onChange={setApprovalMode}
             />
 
+            {/* Admin Note */}
+            <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed">
+              <span className="font-[600] text-textColor">
+                {t('ai_admin_note_title', 'Ghi chú vận hành: ')}
+              </span>
+              {t(
+                'ai_admin_note_body',
+                'API Key được mã hóa trước khi lưu và có hiệu lực ngay lập tức. Chế độ duyệt ở trên áp dụng cho chat tương tác tại /agents; tác vụ chạy nền (AI Routines) và Telegram Intake áp dụng chính sách đầu ra an toàn riêng (mặc định lưu Draft).'
+              )}
+            </div>
+
             {/* Action Buttons */}
             <div className="pt-[6px] border-t border-newBorder flex items-center justify-between gap-[12px] flex-wrap">
               {config?.isConfigured ? (

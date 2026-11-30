@@ -6,7 +6,7 @@ import copy from 'copy-to-clipboard';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 
-interface IntakeConfigResponse {
+export interface IntakeConfigResponse {
   isAdmin: boolean;
   organizationId: string;
   telegram: {
@@ -102,140 +102,199 @@ export const IntakeSettingsCard: FC = () => {
   };
 
   return (
-    <div className="border border-newTableBorder rounded-[12px] p-[24px] bg-newBgColorInner flex flex-col gap-[16px]">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h3 className="text-[18px] font-semibold text-textColor">
-            Gửi tin nhanh từ Telegram (Intake Webhook)
-          </h3>
-          <p className="text-[13px] text-customColor18">
-            Gửi link, ý tưởng hoặc ảnh từ Telegram — AI tự gom nhóm (Redis debounce), tải ảnh vào Media Library và tạo Draft kèm link xem trước.
-          </p>
+    <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
+      {/* Uniform Header Bar */}
+      <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder flex items-start justify-between gap-[12px] mobile:flex-col">
+        <div className="flex items-start gap-[12px]">
+          <div className="w-[38px] h-[38px] rounded-[10px] bg-gradient-to-tr from-[#0284C7] to-[#38BDF8] text-white flex items-center justify-center shrink-0 shadow-sm mt-[2px]">
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"
+              />
+            </svg>
+          </div>
+          <div>
+            <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
+              <span>Gửi tin nhanh từ Telegram (Intake Webhook)</span>
+              {data?.telegram?.isConfigured ? (
+                <span className="inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                  <span className="w-[6px] h-[6px] rounded-full bg-emerald-500 inline-block" />
+                  Đã kết nối
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-medium bg-btnSimple text-customColor18 border border-newBorder">
+                  <span className="w-[6px] h-[6px] rounded-full bg-customColor18 inline-block" />
+                  Chưa cấu hình
+                </span>
+              )}
+            </div>
+            <div className="text-[13px] text-customColor18 mt-[2px]">
+              Nhận link, ghi chú hoặc ảnh từ điện thoại qua Telegram; AI tự gom nhóm tin gửi liên tiếp, tải ảnh vào Media Library và tạo Draft kèm link xem trước.
+            </div>
+          </div>
         </div>
-        <span
-          className={
-            data?.telegram?.isConfigured
-              ? 'text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-              : 'text-xs font-medium px-2.5 py-1 rounded-full bg-zinc-500/10 text-zinc-400 border border-zinc-500/20'
-          }
-        >
-          {data?.telegram?.isConfigured ? 'Đã kết nối' : 'Chưa cấu hình'}
-        </span>
       </div>
 
-      {isLoading ? (
-        <div className="text-xs text-textColor/60">Đang tải cấu hình Telegram...</div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <div className="p-3 rounded-lg bg-newBgColor border border-newTableBorder flex items-center justify-between gap-2 flex-wrap">
-            <div className="text-xs">
-              <span className="text-textColor/60 me-2">Webhook URL:</span>
-              <code className="font-mono text-textColor">
-                {data?.telegram?.webhookUrl}
-              </code>
+      {/* Body */}
+      <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
+        {/* Quick Guide + Security Warning */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed">
+            <div className="font-[600] text-textColor mb-1">
+              Quy trình 4 bước thiết lập nhanh:
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (data?.telegram?.webhookUrl) {
-                  copy(data.telegram.webhookUrl);
-                  toaster.show('Đã sao chép Telegram Webhook URL!', 'success');
-                }
-              }}
-              className="px-2.5 py-1 rounded bg-btnSimple hover:bg-boxHover border border-newTableBorder text-xs cursor-pointer"
-            >
-              Sao chép URL
-            </button>
+            <ol className="list-decimal list-inside space-y-0.5">
+              <li>Tạo bot trên <code className="font-mono">@BotFather</code> và dán Bot Token.</li>
+              <li>Lấy Chat ID cá nhân/nhóm qua <code className="font-mono">@userinfobot</code>.</li>
+              <li>Điền Webhook Secret Token và nhấn <strong>Lưu Telegram Intake</strong>.</li>
+              <li>Nhấn <strong>Đăng ký Webhook với Telegram</strong> để hoàn tất.</li>
+            </ol>
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-textColor/80">
-                Bot Token (@BotFather)
-              </label>
-              <input
-                type="password"
-                value={tgToken}
-                onChange={(e) => setTgToken(e.target.value)}
-                placeholder={
-                  data?.telegram?.maskedBotToken || '123456789:ABCdef...'
-                }
-                disabled={!data?.isAdmin}
-                className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColor border border-newTableBorder text-textColor"
-              />
+          <div className="rounded-[8px] border border-amber-500/30 bg-amber-500/5 px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed">
+            <div className="font-[600] text-amber-500 mb-1">
+              Bảo mật bắt buộc (Fail-closed):
             </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-textColor/80">
-                Webhook Secret Token (Khuyên dùng)
-              </label>
-              <input
-                type="password"
-                value={tgSecret}
-                onChange={(e) => setTgSecret(e.target.value)}
-                placeholder={
-                  data?.telegram?.maskedWebhookSecret ||
-                  'Chuỗi bí mật (Header X-Telegram-Bot-Api-Secret-Token)'
-                }
-                disabled={!data?.isAdmin}
-                className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColor border border-newTableBorder text-textColor"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-textColor/80">
-                Allowed Chat IDs (Bắt buộc — Fail-closed bảo mật)
-              </label>
-              <input
-                type="text"
-                value={tgAllowedIds}
-                onChange={(e) => setTgAllowedIds(e.target.value)}
-                placeholder="VD: 123456789, -100987654321"
-                disabled={!data?.isAdmin}
-                className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColor border border-newTableBorder text-textColor"
-              />
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="text-xs font-medium text-textColor/80">
-                Thời gian gom tin (giây, 1–30s)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={30}
-                value={tgDebounce}
-                onChange={(e) => setTgDebounce(Number(e.target.value))}
-                disabled={!data?.isAdmin}
-                className="px-3 py-2 rounded-lg text-xs bg-newBgColor border border-newTableBorder text-textColor"
-              />
-            </div>
+            <p>
+              Hệ thống từ chối <strong>100% yêu cầu (HTTP 403)</strong> nếu trường{' '}
+              <strong>Allowed Chat IDs</strong> bị bỏ trống hoặc tin nhắn đến từ ID lạ. Token bot và Secret được mã hóa AES-256 trước khi lưu vào Database.
+            </p>
           </div>
-
-          {data?.isAdmin && (
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={isRegistering || !data?.telegram?.hasBotToken}
-                onClick={handleRegisterTelegramWebhook}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer disabled:opacity-50"
-              >
-                {isRegistering
-                  ? 'Đang đăng ký...'
-                  : 'Đăng ký Webhook với Telegram'}
-              </button>
-              <button
-                type="button"
-                disabled={isSaving}
-                onClick={handleSaveTelegram}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#612BD3] hover:opacity-90 text-white cursor-pointer disabled:opacity-50"
-              >
-                {isSaving ? 'Đang lưu...' : 'Lưu Telegram Intake'}
-              </button>
-            </div>
-          )}
         </div>
-      )}
+
+        {isLoading ? (
+          <div className="text-xs text-textColor/60 py-2">
+            Đang tải cấu hình Telegram...
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div className="p-3 rounded-[8px] bg-newBgColorInner border border-newBorder flex items-center justify-between gap-2 flex-wrap">
+              <div className="text-xs flex items-center gap-2 flex-wrap">
+                <span className="text-customColor18 font-medium">Webhook URL:</span>
+                <code className="font-mono text-textColor break-all">
+                  {data?.telegram?.webhookUrl}
+                </code>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (data?.telegram?.webhookUrl) {
+                    copy(data.telegram.webhookUrl);
+                    toaster.show('Đã sao chép Telegram Webhook URL!', 'success');
+                  }
+                }}
+                className="px-2.5 py-1 rounded bg-btnSimple hover:bg-boxHover border border-newBorder text-xs cursor-pointer"
+              >
+                Sao chép URL
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-textColor/80">
+                  Bot Token (@BotFather)
+                </label>
+                <input
+                  type="password"
+                  value={tgToken}
+                  onChange={(e) => setTgToken(e.target.value)}
+                  placeholder={
+                    data?.telegram?.maskedBotToken || '123456789:ABCdef...'
+                  }
+                  disabled={!data?.isAdmin}
+                  className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColorInner border border-newBorder text-textColor"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-textColor/80">
+                  Webhook Secret Token (Khuyên dùng)
+                </label>
+                <input
+                  type="password"
+                  value={tgSecret}
+                  onChange={(e) => setTgSecret(e.target.value)}
+                  placeholder={
+                    data?.telegram?.maskedWebhookSecret ||
+                    'Chuỗi bí mật (Header X-Telegram-Bot-Api-Secret-Token)'
+                  }
+                  disabled={!data?.isAdmin}
+                  className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColorInner border border-newBorder text-textColor"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-textColor/80">
+                  Allowed Chat IDs (Ngăn cách bằng dấu phẩy)
+                </label>
+                <input
+                  type="text"
+                  value={tgAllowedIds}
+                  onChange={(e) => setTgAllowedIds(e.target.value)}
+                  placeholder="VD: 123456789, -100987654321"
+                  disabled={!data?.isAdmin}
+                  className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColorInner border border-newBorder text-textColor"
+                />
+                <span className="text-[11px] text-customColor18">
+                  Chỉ các tài khoản/nhóm trong danh sách này mới có thể gửi lệnh tạo bài.
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-medium text-textColor/80">
+                  Cửa sổ gom tin (Debounce, 1–30 giây)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={tgDebounce}
+                  onChange={(e) => setTgDebounce(Number(e.target.value))}
+                  disabled={!data?.isAdmin}
+                  className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newBorder text-textColor"
+                />
+                <span className="text-[11px] text-customColor18">
+                  Đợi thêm {tgDebounce}s sau tin cuối để gộp chữ + nhiều ảnh thành 1 bài hoàn chỉnh.
+                </span>
+              </div>
+            </div>
+
+            {data?.isAdmin ? (
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-newBorder flex-wrap">
+                <button
+                  type="button"
+                  disabled={isRegistering || !data?.telegram?.hasBotToken}
+                  onClick={handleRegisterTelegramWebhook}
+                  className="px-3.5 py-2 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newBorder text-textColor cursor-pointer disabled:opacity-50"
+                >
+                  {isRegistering
+                    ? 'Đang đăng ký...'
+                    : 'Đăng ký Webhook với Telegram'}
+                </button>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={handleSaveTelegram}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#612BD3] hover:bg-[#5520CB] text-white cursor-pointer disabled:opacity-50"
+                >
+                  {isSaving ? 'Đang lưu...' : 'Lưu Telegram Intake'}
+                </button>
+              </div>
+            ) : (
+              <div className="text-xs text-amber-500">
+                Chỉ Admin / SuperAdmin mới có quyền chỉnh sửa cấu hình Telegram Intake.
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
@@ -328,79 +387,114 @@ export const AiProfilePortabilityCard: FC = () => {
   };
 
   return (
-    <div className="border border-newTableBorder rounded-[12px] p-[24px] bg-newBgColorInner flex flex-col gap-[16px]">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h3 className="text-[18px] font-semibold text-textColor">
-            Sao lưu & Chia sẻ Đội ngũ AI (Export / Import Profile .md)
-          </h3>
-          <p className="text-[13px] text-customColor18">
-            Xuất hoặc nhập cấu hình Brand Memory và AI Routines sang workspace khác dưới dạng Markdown YAML frontmatter. Không bao gồm API key, token hay secrets; mọi Routine nhập vào sẽ ở trạng thái Tạm dừng để đảm bảo an toàn.
-          </p>
+    <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
+      {/* Uniform Header Bar */}
+      <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder flex items-start justify-between gap-[12px] mobile:flex-col">
+        <div className="flex items-start gap-[12px]">
+          <div className="w-[38px] h-[38px] rounded-[10px] bg-gradient-to-tr from-[#059669] to-[#34D399] text-white flex items-center justify-center shrink-0 shadow-sm mt-[2px]">
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"
+              />
+            </svg>
+          </div>
+          <div>
+            <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
+              <span>Sao lưu &amp; Chia sẻ Hồ sơ AI (.md)</span>
+              <span className="inline-flex items-center gap-[4px] px-[8px] py-[2px] rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+                Không xuất Secrets
+              </span>
+            </div>
+            <div className="text-[13px] text-customColor18 mt-[2px]">
+              Xuất hoặc nhập cấu hình Brand Memory và AI Routines sang workspace khác dưới dạng tệp Markdown (YAML frontmatter) dùng lại ngay.
+            </div>
+          </div>
         </div>
 
         <button
           type="button"
           disabled={isExporting}
           onClick={handleExport}
-          className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#612BD3] hover:opacity-90 text-white cursor-pointer disabled:opacity-50"
+          className="px-4 py-2 rounded-[8px] text-xs font-semibold bg-[#612BD3] hover:bg-[#5520CB] text-white cursor-pointer disabled:opacity-50 shrink-0"
         >
           {isExporting ? 'Đang xuất...' : 'Xuất hồ sơ AI (.md)'}
         </button>
       </div>
 
-      <div className="flex flex-col gap-2.5 p-3.5 rounded-xl bg-newBgColor border border-newTableBorder">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="text-xs font-semibold text-textColor">
-            Nhập hồ sơ từ file `.md`:
-          </span>
-          <div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".md,.markdown,text/markdown,text/plain"
-              onChange={handleFileSelect}
-              className="hidden"
-            />
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="px-3 py-1 rounded-lg text-xs bg-btnSimple hover:bg-boxHover border border-newTableBorder cursor-pointer"
-            >
-              Chọn file .md từ máy
-            </button>
+      {/* Body */}
+      <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
+          <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-customColor18 leading-relaxed">
+            <span className="font-[600] text-textColor">Dữ liệu được đóng gói: </span>
+            Tên model, chế độ duyệt (`approvalMode`), toàn bộ Brand Profiles &amp; Topics, và kịch bản AI Routines.
+          </div>
+          <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-customColor18 leading-relaxed">
+            <span className="font-[600] text-textColor">An toàn khi Import: </span>
+            Giới hạn 512 KB, tự ẩn mọi API key/token thành <code className="font-mono">«redacted»</code>, và ép mọi Routine về <strong>Tạm dừng</strong>.
           </div>
         </div>
 
-        <textarea
-          rows={4}
-          value={markdownInput}
-          onChange={(e) => setMarkdownInput(e.target.value)}
-          placeholder="Hoặc dán nội dung file postiz-ai-profile.md (bắt đầu bằng --- ... ---) tại đây..."
-          className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColorInner border border-newTableBorder text-textColor"
-        />
+        <div className="flex flex-col gap-2.5 p-3.5 rounded-[10px] bg-newBgColorInner border border-newBorder">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-textColor">
+              Nhập hồ sơ từ file `.md`:
+            </span>
+            <div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".md,.markdown,text/markdown,text/plain"
+                onChange={handleFileSelect}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="px-3 py-1 rounded-lg text-xs bg-btnSimple hover:bg-boxHover border border-newBorder cursor-pointer"
+              >
+                Chọn file .md từ máy
+              </button>
+            </div>
+          </div>
 
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          {lastResult ? (
-            <span className="text-xs text-emerald-400">
-              Kết quả: +{lastResult.brandsCreated} Brand mới ·{' '}
-              {lastResult.brandsUpdated} Brand cập nhật ·{' '}
-              {lastResult.topicsSaved} chủ đề · +{lastResult.routinesImported}{' '}
-              Routine (Tạm dừng)
-            </span>
-          ) : (
-            <span className="text-[11px] text-textColor/60">
-              Mọi API key hoặc secret bị phát hiện sẽ tự động được ẩn/bỏ qua khi nhập.
-            </span>
-          )}
-          <button
-            type="button"
-            disabled={isImporting || !markdownInput.trim()}
-            onClick={handleImport}
-            className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer disabled:opacity-50"
-          >
-            {isImporting ? 'Đang nhập...' : 'Nhập Hồ sơ vào Workspace'}
-          </button>
+          <textarea
+            rows={4}
+            value={markdownInput}
+            onChange={(e) => setMarkdownInput(e.target.value)}
+            placeholder="Hoặc dán nội dung file postiz-ai-profile.md (bắt đầu bằng --- ... ---) tại đây..."
+            className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColor border border-newBorder text-textColor"
+          />
+
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            {lastResult ? (
+              <span className="text-xs text-emerald-400">
+                Kết quả: +{lastResult.brandsCreated} Brand mới ·{' '}
+                {lastResult.brandsUpdated} Brand cập nhật ·{' '}
+                {lastResult.topicsSaved} chủ đề · +{lastResult.routinesImported}{' '}
+                Routine (Tạm dừng)
+              </span>
+            ) : (
+              <span className="text-[11px] text-customColor18">
+                Trùng tên Routine sẽ tự bỏ qua; bạn cần gán lại kênh và bật lịch sau khi nhập.
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={isImporting || !markdownInput.trim()}
+              onClick={handleImport}
+              className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer disabled:opacity-50"
+            >
+              {isImporting ? 'Đang nhập...' : 'Nhập Hồ sơ vào Workspace'}
+            </button>
+          </div>
         </div>
       </div>
     </div>

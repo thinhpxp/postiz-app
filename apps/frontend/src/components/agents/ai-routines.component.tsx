@@ -993,22 +993,85 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
 export const AiRoutinesSettingsCard: FC = () => {
   const t = useT();
+  const fetch = useFetch();
+  const { data } = useSWR<{ routines: AiRoutineItem[] }>(
+    '/ai-routines',
+    async () => {
+      const res = await fetch('/ai-routines');
+      return res.json();
+    }
+  );
+  const routines = data?.routines || [];
+  const activeCount = routines.filter((r) => r.isActive).length;
+
   return (
-    <div className="border border-newTableBorder rounded-[12px] p-[24px] bg-newBgColorInner flex flex-col gap-[16px]">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <div>
-          <h3 className="text-[18px] font-semibold text-textColor">
-            {t('ai_routines_title', 'AI Routines (Lập lịch tác vụ AI)')}
-          </h3>
-          <p className="text-[13px] text-customColor18">
-            {t(
-              'ai_routines_subtitle',
-              'Tự động chạy AI theo lịch Temporal hàng tuần, theo giờ hoặc 1 lần.'
-            )}
-          </p>
+    <div className="bg-newBgColorInnerInner rounded-[12px] border border-newBorder overflow-hidden">
+      {/* Uniform Header Bar */}
+      <div className="bg-newBgColorInner px-[20px] mobile:px-[14px] py-[14px] border-b border-newBorder flex items-start justify-between gap-[12px] mobile:flex-col">
+        <div className="flex items-start gap-[12px]">
+          <div className="w-[38px] h-[38px] rounded-[10px] bg-gradient-to-tr from-[#612BD3] to-[#0EA5E9] text-white flex items-center justify-center shrink-0 shadow-sm mt-[2px]">
+            <svg
+              className="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+              />
+            </svg>
+          </div>
+          <div>
+            <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
+              <span>
+                {t('ai_routines_title', 'AI Routines (Lập lịch tác vụ AI)')}
+              </span>
+              <span
+                className={clsx(
+                  'inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-medium border',
+                  activeCount > 0
+                    ? 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30'
+                    : 'bg-btnSimple text-customColor18 border-newBorder'
+                )}
+              >
+                {activeCount > 0
+                  ? `${activeCount} lịch đang chạy`
+                  : `${routines.length} tác vụ (${activeCount} đang bật)`}
+              </span>
+            </div>
+            <div className="text-[13px] text-customColor18 mt-[2px]">
+              {t(
+                'ai_routines_subtitle',
+                'Hẹn giờ cho AI chạy nền qua Temporal (hàng tuần, theo giờ hoặc 1 lần) để tự soạn bản nháp hoặc tổng hợp báo cáo.'
+              )}
+            </div>
+          </div>
         </div>
       </div>
-      <AiRoutinesManager />
+
+      {/* Body + Admin Notes */}
+      <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
+        <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed grid grid-cols-1 md:grid-cols-3 gap-2">
+          <div>
+            <span className="font-[600] text-textColor">Chế độ đầu ra: </span>
+            <code className="font-mono text-indigo-400">draft_only</code> ép mọi bài thành Nháp;{' '}
+            <code className="font-mono text-sky-400">notify_only</code> chỉ gửi báo cáo, cấm tạo/xóa bài.
+          </div>
+          <div>
+            <span className="font-[600] text-textColor">Chống chạy chồng chéo: </span>
+            Temporal dùng <code className="font-mono">OverlapPolicy.SKIP</code> nên lượt mới sẽ tự bỏ qua nếu lượt cũ chưa xong.
+          </div>
+          <div>
+            <span className="font-[600] text-textColor">Quy trình khuyến nghị: </span>
+            Mọi Routine mới hoặc vừa Import mặc định <strong>Tạm dừng</strong>; hãy bấm <strong>Chạy thử ngay</strong> trước khi bật lịch.
+          </div>
+        </div>
+
+        <AiRoutinesManager />
+      </div>
     </div>
   );
 };

@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useSWRConfig } from 'swr';
+import useSWR, { useSWRConfig } from 'swr';
+import Link from 'next/link';
 import { useUser } from '../layout/user.context';
 import copy from 'copy-to-clipboard';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -10,11 +11,21 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.client.icons';
-import { AiAssistantSettingsCard } from '@gitroom/frontend/components/agents/ai.config.component';
-import { BrandMemorySettingsCard } from '@gitroom/frontend/components/agents/brand-memory.component';
-import { AiRoutinesSettingsCard } from '@gitroom/frontend/components/agents/ai-routines.component';
+import {
+  APPROVAL_MODE_OPTIONS,
+  AiAssistantSettingsCard,
+} from '@gitroom/frontend/components/agents/ai.config.component';
+import {
+  BrandMemoryListResponse,
+  BrandMemorySettingsCard,
+} from '@gitroom/frontend/components/agents/brand-memory.component';
+import {
+  AiRoutineItem,
+  AiRoutinesSettingsCard,
+} from '@gitroom/frontend/components/agents/ai-routines.component';
 import {
   AiProfilePortabilityCard,
+  IntakeConfigResponse,
   IntakeSettingsCard,
 } from '@gitroom/frontend/components/agents/intake-profile.component';
 import clsx from 'clsx';
@@ -928,40 +939,311 @@ const PublicApiContent = () => {
   );
 };
 
+type AgentsSettingsSubTab = 'ai' | 'brand' | 'routines' | 'external' | 'all';
+
+const SUB_TABS: Array<{
+  id: AgentsSettingsSubTab;
+  label: string;
+  desc: string;
+}> = [
+  {
+    id: 'ai',
+    label: '1. AI & Quyền duyệt',
+    desc: 'Thiết lập API Key, model AI dùng chung và mức độ yêu cầu duyệt thẻ Approval Card tại /agents.',
+  },
+  {
+    id: 'brand',
+    label: '2. Brand Memory & Hồ sơ (.md)',
+    desc: 'Quản lý thông tin thương hiệu theo từng Brand/Topic và xuất/nhập bản sao lưu đội ngũ AI.',
+  },
+  {
+    id: 'routines',
+    label: '3. Tác vụ tự động (Routines)',
+    desc: 'Lập lịch để AI tự chạy nền định kỳ trên Temporal (tạo bản nháp, tái chế bài hoặc báo cáo tuần).',
+  },
+  {
+    id: 'external',
+    label: '4. Telegram & MCP / API',
+    desc: 'Nhận ý tưởng/ảnh qua Telegram Bot Webhook hoặc kết nối các công cụ ngoài qua API Key, CLI và MCP.',
+  },
+];
+
 export const PublicComponent = () => {
   const t = useT();
+  const fetch = useFetch();
+  const [subTab, setSubTab] = useState<AgentsSettingsSubTab>('ai');
+
+  const { data: aiConfig } = useSWR<{
+    isConfigured: boolean;
+    model: string;
+    approvalMode?: 'ask' | 'auto_draft' | 'full';
+  }>('/copilot/config', async () => {
+    const res = await fetch('/copilot/config');
+    return res.json();
+  });
+
+  const { data: brandData } = useSWR<BrandMemoryListResponse>(
+    '/brand-memory',
+    async () => {
+      const res = await fetch('/brand-memory');
+      return res.json();
+    }
+  );
+
+  const { data: routinesData } = useSWR<{ routines: AiRoutineItem[] }>(
+    '/ai-routines',
+    async () => {
+      const res = await fetch('/ai-routines');
+      return res.json();
+    }
+  );
+
+  const { data: intakeData } = useSWR<IntakeConfigResponse>(
+    '/intake/config',
+    async () => {
+      const res = await fetch('/intake/config');
+      return res.json();
+    }
+  );
+
+  const brands = brandData?.brands || [];
+  const totalTopics = brands.reduce(
+    (sum, b) => sum + (b.memories || []).filter((m) => m.content?.trim()).length,
+    0
+  );
+  const routines = routinesData?.routines || [];
+  const activeRoutines = routines.filter((r) => r.isActive).length;
+  const approvalShortLabel =
+    APPROVAL_MODE_OPTIONS.find((o) => o.id === (aiConfig?.approvalMode || 'ask'))
+      ?.shortLabel || 'Hỏi duyệt';
+
+  const activeMeta = SUB_TABS.find((item) => item.id === subTab);
 
   return (
-    <div className="flex flex-col gap-[30px] w-full text-textColor">
-      <div className="flex flex-col gap-[6px]">
-        <h2 className="text-[20px] font-semibold text-textColor">
-          {t('agents', 'Agents')}
-        </h2>
-        <p className="text-[13px] text-customColor18">
-          {t(
-            'agents_page_desc',
-            'Configure your AI Copilot assistant and connect AI agents or MCP clients to Postiz.'
-          )}
-        </p>
+    <div className="flex flex-col gap-[22px] w-full text-textColor">
+      {/* Page Title & Quick Link to /agents */}
+      <div className="flex items-start justify-between gap-[12px] flex-wrap">
+        <div className="flex flex-col gap-[4px]">
+          <h2 className="text-[20px] font-semibold text-textColor">
+            {t('agents', 'Trung tâm Quản trị AI & Agents')}
+          </h2>
+          <p className="text-[13px] text-customColor18">
+            {t(
+              'agents_page_desc',
+              'Cấu hình tập trung Trợ lý AI, Brand Memory, lịch chạy tự động AI Routines, Telegram Intake và kết nối API / MCP.'
+            )}
+          </p>
+        </div>
+        <Link
+          href="/agents"
+          className="px-[14px] h-[34px] rounded-[8px] bg-btnSimple hover:bg-boxHover border border-newBorder text-[12px] font-[600] flex items-center gap-[6px] text-textColor transition-colors shrink-0"
+        >
+          <span>Mở Không gian Chat AI (/agents)</span>
+          <span>→</span>
+        </Link>
       </div>
 
-      {/* AI Assistant / Copilot Provider Configuration */}
-      <AiAssistantSettingsCard />
+      {/* Admin 4-Card Status Overview Strip */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-[12px]">
+        <button
+          type="button"
+          onClick={() => setSubTab('ai')}
+          className={clsx(
+            'text-left p-[14px] rounded-[10px] border transition-all cursor-pointer flex flex-col gap-[6px]',
+            subTab === 'ai'
+              ? 'border-[#612BD3] bg-[#612BD3]/10'
+              : 'border-newBorder bg-newBgColorInnerInner hover:bg-boxHover'
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
+              1. Trợ lý AI
+            </span>
+            <span
+              className={clsx(
+                'text-[10px] px-2 py-0.5 rounded-full font-semibold',
+                aiConfig?.isConfigured
+                  ? 'bg-emerald-500/15 text-emerald-500'
+                  : 'bg-zinc-500/15 text-zinc-400'
+              )}
+            >
+              {aiConfig?.isConfigured ? 'Hoạt động' : 'Chưa cấu hình'}
+            </span>
+          </div>
+          <div className="text-[13px] font-[600] text-textColor truncate">
+            {aiConfig?.model || 'Chưa chọn model'}
+          </div>
+          <div className="text-[11px] text-customColor18">
+            Quyền duyệt: <strong className="text-textColor">{approvalShortLabel}</strong>
+          </div>
+        </button>
 
-      {/* Brand / Workspace Memory Configuration */}
-      <BrandMemorySettingsCard />
+        <button
+          type="button"
+          onClick={() => setSubTab('brand')}
+          className={clsx(
+            'text-left p-[14px] rounded-[10px] border transition-all cursor-pointer flex flex-col gap-[6px]',
+            subTab === 'brand'
+              ? 'border-[#612BD3] bg-[#612BD3]/10'
+              : 'border-newBorder bg-newBgColorInnerInner hover:bg-boxHover'
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
+              2. Brand Memory
+            </span>
+            <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-indigo-500/15 text-indigo-400">
+              {brands.length} hồ sơ
+            </span>
+          </div>
+          <div className="text-[13px] font-[600] text-textColor">
+            {totalTopics} chủ đề đã lưu
+          </div>
+          <div className="text-[11px] text-customColor18">
+            Kèm sao lưu &amp; chia sẻ `.md`
+          </div>
+        </button>
 
-      {/* Scheduled AI Routines */}
-      <AiRoutinesSettingsCard />
+        <button
+          type="button"
+          onClick={() => setSubTab('routines')}
+          className={clsx(
+            'text-left p-[14px] rounded-[10px] border transition-all cursor-pointer flex flex-col gap-[6px]',
+            subTab === 'routines'
+              ? 'border-[#612BD3] bg-[#612BD3]/10'
+              : 'border-newBorder bg-newBgColorInnerInner hover:bg-boxHover'
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
+              3. AI Routines
+            </span>
+            <span
+              className={clsx(
+                'text-[10px] px-2 py-0.5 rounded-full font-semibold',
+                activeRoutines > 0
+                  ? 'bg-emerald-500/15 text-emerald-500'
+                  : 'bg-zinc-500/15 text-zinc-400'
+              )}
+            >
+              {activeRoutines} đang chạy
+            </span>
+          </div>
+          <div className="text-[13px] font-[600] text-textColor">
+            {routines.length} tác vụ định kỳ
+          </div>
+          <div className="text-[11px] text-customColor18">
+            Temporal · OverlapPolicy.SKIP
+          </div>
+        </button>
 
-      {/* Telegram Remote Intake */}
-      <IntakeSettingsCard />
+        <button
+          type="button"
+          onClick={() => setSubTab('external')}
+          className={clsx(
+            'text-left p-[14px] rounded-[10px] border transition-all cursor-pointer flex flex-col gap-[6px]',
+            subTab === 'external'
+              ? 'border-[#612BD3] bg-[#612BD3]/10'
+              : 'border-newBorder bg-newBgColorInnerInner hover:bg-boxHover'
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
+              4. Kết nối ngoài
+            </span>
+            <span
+              className={clsx(
+                'text-[10px] px-2 py-0.5 rounded-full font-semibold',
+                intakeData?.telegram?.isConfigured
+                  ? 'bg-emerald-500/15 text-emerald-500'
+                  : 'bg-zinc-500/15 text-zinc-400'
+              )}
+            >
+              {intakeData?.telegram?.isConfigured ? 'Telegram bật' : 'Chưa bật TG'}
+            </span>
+          </div>
+          <div className="text-[13px] font-[600] text-textColor">
+            Telegram · API · MCP
+          </div>
+          <div className="text-[11px] text-customColor18">
+            Gom tin Telegram: {intakeData?.telegram?.debounceSeconds || 6}s
+          </div>
+        </button>
+      </div>
 
-      {/* Portable AI Profile Export / Import */}
-      <AiProfilePortabilityCard />
+      {/* Sub-tab Navigation Bar */}
+      <div className="flex items-center justify-between gap-2 flex-wrap border-b border-newBorder pb-[12px]">
+        <div className="flex items-center gap-[8px] flex-wrap">
+          {SUB_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setSubTab(item.id)}
+              className={clsx(
+                'px-[12px] py-[7px] rounded-[8px] text-[12px] font-[600] border transition-colors cursor-pointer',
+                subTab === item.id
+                  ? 'bg-[#612BD3] text-white border-[#612BD3] shadow-sm'
+                  : 'bg-newBgColorInnerInner text-textColor/80 border-newBorder hover:bg-boxHover hover:text-textColor'
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
 
-      {/* Postiz API Key & MCP Server / CLI for External Agents */}
-      <PublicApiContent />
+        <button
+          type="button"
+          onClick={() => setSubTab(subTab === 'all' ? 'ai' : 'all')}
+          className={clsx(
+            'px-[12px] py-[7px] rounded-[8px] text-[12px] font-[600] border transition-colors cursor-pointer',
+            subTab === 'all'
+              ? 'bg-[#612BD3]/15 text-[#9B6BFF] border-[#612BD3]'
+              : 'bg-btnSimple text-customColor18 border-newBorder hover:text-textColor hover:bg-boxHover'
+          )}
+        >
+          {subTab === 'all' ? 'Thu gọn về Sub-tab' : 'Hiện tất cả các mục'}
+        </button>
+      </div>
+
+      {/* Active Sub-tab Description Banner */}
+      {activeMeta && (
+        <div className="px-[14px] py-[10px] rounded-[8px] bg-newBgColorInner border border-newBorder text-[12px] text-customColor18">
+          <span className="font-[600] text-textColor">Mục đích nhóm này: </span>
+          {activeMeta.desc}
+        </div>
+      )}
+
+      {/* Group 1: AI & Approval Mode */}
+      {(subTab === 'ai' || subTab === 'all') && (
+        <div className="flex flex-col gap-[20px]">
+          <AiAssistantSettingsCard />
+        </div>
+      )}
+
+      {/* Group 2: Brand Memory & Portability */}
+      {(subTab === 'brand' || subTab === 'all') && (
+        <div className="flex flex-col gap-[20px]">
+          <BrandMemorySettingsCard />
+          <AiProfilePortabilityCard />
+        </div>
+      )}
+
+      {/* Group 3: Scheduled AI Routines */}
+      {(subTab === 'routines' || subTab === 'all') && (
+        <div className="flex flex-col gap-[20px]">
+          <AiRoutinesSettingsCard />
+        </div>
+      )}
+
+      {/* Group 4: Telegram Intake & External API / CLI / MCP */}
+      {(subTab === 'external' || subTab === 'all') && (
+        <div className="flex flex-col gap-[24px]">
+          <IntakeSettingsCard />
+          <div className="border-t border-newBorder pt-[20px]">
+            <PublicApiContent />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
