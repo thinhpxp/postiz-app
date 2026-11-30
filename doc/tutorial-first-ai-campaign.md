@@ -1,7 +1,9 @@
 # Tutorial: Tạo chiến dịch AI đầu tiên từ Brand Memory đến thẻ duyệt đăng bài
 
 **Đối tượng:** End User mới làm quen hệ thống AI trong Postiz.  
-**Mục tiêu:** Sau khoảng 10 phút, bạn sẽ tạo được một Brand Profile hoàn chỉnh, yêu cầu AI đọc nội dung từ một liên kết web và lên lịch đăng bài an toàn thông qua thẻ xác nhận **Approval Card**.
+**Mục tiêu:** Sau khoảng 10 phút, bạn sẽ hiểu cách kết hợp bộ nhớ thương hiệu với AI Agent để đọc bài viết từ một đường dẫn web và lên lịch đăng an toàn qua thẻ xác nhận.
+
+Trong bài thực hành này, bạn sẽ lần lượt dùng 3 chức năng cốt lõi: **Brand Memory** để dạy AI hiểu thương hiệu một lần và dùng lại mãi về sau, **Web Reader** để AI tự đọc nội dung từ link tham khảo, và **Approval Card** để kiểm tra lại nội dung lẫn giờ đăng trước khi bài vào hàng chờ.
 
 ---
 
@@ -76,3 +78,4 @@
 ## Bước tiếp theo
 
 - Xem [how-to-end-user.md](./how-to-end-user.md) để quản lý nhiều Brand nâng cao, tạo **AI Routines** tự động theo tuần hoặc gửi ý tưởng trực tiếp qua Telegram.
+

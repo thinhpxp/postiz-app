@@ -6,6 +6,8 @@ Tài liệu này dành cho Quản trị viên (Admin / SuperAdmin) chịu trách
 
 ## 1. Cấu hình AI Provider và Chế độ duyệt hành động (Approval Mode)
 
+**Mục đích:** Cho phép Admin kết nối khóa API của mô hình AI dùng chung cho toàn Workspace và quy định mức độ tự chủ của AI Agent (`Approval Mode`). Cơ chế này giúp cân bằng giữa tốc độ xử lý cho team nội dung và tính an toàn tránh việc AI tự ý đăng hoặc xóa bài ngoài ý muốn.
+
 1. Truy cập `/settings?tab=agents` → thẻ **AI Assistant Configuration** (hoặc nhấn nút **Cấu hình AI** ở `/agents`).
 2. Chọn nhà cung cấp AI (OpenAI, Gemini, OpenRouter, DeepSeek, Ollama, v.v.), nhập API Key (được mã hóa trước khi lưu vào DB), tên Model và Base URL nếu cần.
 3. Trong mục **Chế độ duyệt hành động (Approval Mode)**, chọn 1 trong 3 mức kiểm soát cho người dùng tại `/agents`:
@@ -18,7 +20,7 @@ Tài liệu này dành cho Quản trị viên (Admin / SuperAdmin) chịu trách
 
 ## 2. Cấu hình Telegram Bot Intake
 
-Tính năng này cho phép nhân sự gửi ý tưởng/ảnh qua Telegram để tạo bài vào Workspace mà không cần mở trình duyệt.
+**Mục đích:** Kết nối bot Telegram riêng của doanh nghiệp với Postiz để các thành viên được cấp quyền có thể gửi nhanh tin bài và ảnh từ Telegram vào thẳng Workspace. Hệ thống tự động gom nhiều tin gửi liên tiếp (debounce) trước khi gọi AI tạo Draft, đồng thời chặn triệt để mọi người gửi ngoài danh sách cho phép.
 
 > **Cảnh báo bảo mật (Fail-closed):** Hệ thống từ chối **100%** yêu cầu Telegram (`403 Forbidden`) nếu trường **Allowed Chat IDs** bị bỏ trống hoặc tin nhắn đến từ `chat_id` lạ. Không bao giờ để trống trường này trên môi trường thật.
 
@@ -44,6 +46,8 @@ Tính năng này cho phép nhân sự gửi ý tưởng/ảnh qua Telegram để
 
 ## 3. Quản trị và giám sát AI Routines (Temporal)
 
+**Mục đích:** Giúp Admin kiểm soát các tác vụ AI chạy ngầm theo lịch định kỳ của toàn team, bảo đảm tác vụ chỉ chạy trong phạm vi an toàn (`draft_only` / `notify_only` / `auto_schedule`), không bị chạy chồng chéo khi quá tải và dễ dàng kiểm tra nguyên nhân qua nhật ký nếu có sự cố.
+
 1. Mở `/settings?tab=agents` → thẻ **AI Routines (Lập lịch tác vụ AI)**.
 2. Khi tạo hoặc duyệt Routine cho team:
    - Khuyến nghị giữ **Chế độ đầu ra** là `draft_only` (chỉ tạo Draft) hoặc `notify_only` (chỉ báo cáo) cho các tác vụ tự chạy định kỳ.
@@ -56,6 +60,8 @@ Tính năng này cho phép nhân sự gửi ý tưởng/ảnh qua Telegram để
 ---
 
 ## 4. Sao lưu và chuyển giao cấu hình AI (Export / Import Profile `.md`)
+
+**Mục đích:** Chức năng này giúp đóng gói bộ tri thức **Brand Memory** cùng các kịch bản **AI Routines** thành một file Markdown duy nhất để sao lưu định kỳ, chia sẻ giữa các dự án hoặc nhân bản sang workspace mới mà không tốn công thiết lập lại từ đầu — đồng thời bảo đảm không bao giờ làm rò rỉ API key hay token bảo mật.
 
 **Khi nào dùng:** Khi bạn muốn sao chép toàn bộ **Brand Memory** và danh sách **AI Routines** từ workspace thử nghiệm sang workspace mới hoặc lưu trữ phiên bản dạng file văn bản.
 
@@ -99,3 +105,4 @@ Dùng checklist dưới đây sau mỗi lần nâng cấp để xác nhận toà
 - [ ] Gửi request giả lập tới `POST /api/telegram/webhook` từ một `chat_id` không nằm trong `Allowed Chat IDs` hoặc sai `X-Telegram-Bot-Api-Secret-Token` → trả lỗi `403`.
 - [ ] Gửi 2 tin nhắn liên tiếp từ `chat_id` hợp lệ (kèm hoặc không kèm ảnh) trong thời gian debounce → đợi hết cửa sổ gom tin thấy AI gom xử lý 1 lần và sinh 1 bài `DRAFT` kèm link `/p/<postId>?share=true`.
 - [ ] Nhấn **Xuất hồ sơ AI (.md)** → mở file kiểm tra chắc chắn không chứa `AIza`, `sk-`, Telegram token hoặc chuỗi khóa nào. Nhập thử file đó có gắn `isActive: true` trong YAML → kiểm tra Routine sau khi import bắt buộc vẫn ở trạng thái **Tạm dừng (`isActive: false`)**.
+

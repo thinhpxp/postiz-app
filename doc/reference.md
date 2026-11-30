@@ -118,3 +118,4 @@ Tài liệu tra cứu nhanh dành cho End User, Admin và Kỹ thuật viên ki�
 | `GET` | `/api/ai-routines/:id/runs` | Đăng nhập | Xem 30 lượt chạy gần nhất |
 | `GET` / `POST` | `/api/intake/config`, `/api/intake/telegram/register-webhook` | Đăng nhập (POST yêu cầu Admin) | Đọc/lưu cấu hình Telegram Intake và gọi Telegram `setWebhook` |
 | `POST` | `/api/telegram/webhook` | Header secret token + `chat_id` allowlist | Nhận tin nhắn/media từ Telegram, gom debounce và tạo bài |
+

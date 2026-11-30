@@ -6,7 +6,9 @@ Tài liệu này cung cấp các bước thực hiện từng tác vụ hằng n
 
 ## 1. Quản lý nhiều Brand Profile và Chủ đề con (Topics)
 
-**Khi nào dùng:** Khi bạn quản lý nhiều thương hiệu, fanpage hoặc chiến dịch có giọng văn và tệp sản phẩm khác nhau.
+**Mục đích:** **Brand Memory** là chức năng ghi nhớ dài hạn các đặc điểm cốt lõi của thương hiệu (sản phẩm, giọng văn, tệp khách hàng, hashtag, quy tắc cấm...). Nhờ bộ nhớ này, AI Agent nắm bắt ngay bối cảnh khi trò chuyện, giúp bạn tiết kiệm thời gian vì không phải nhập đi nhập lại thông tin thương hiệu ở mỗi phiên chat mới.
+
+**Khi nào dùng:** Khi bạn quản lý một hoặc nhiều thương hiệu, fanpage, dự án có giọng văn và sản phẩm khác nhau.
 
 ### Tách biệt Brand Profile và Topic
 
@@ -40,6 +42,8 @@ Tài liệu này cung cấp các bước thực hiện từng tác vụ hằng n
 
 ## 2. Chat với AI, đọc link web và duyệt trên Approval Card
 
+**Mục đích:** Thay vì phải tự đọc tài liệu nguồn rồi chép lại vào khung chat, chức năng **Web Reader** cho phép AI tự truy cập đường dẫn công khai để lấy nội dung mới nhất. Kết hợp với **Approval Card** (thẻ duyệt tương tác) và nhãn tiến trình ở thanh tiêu đề, bạn luôn kiểm soát được AI đang làm bước nào và có thể chỉnh lại ngày giờ chính xác trước khi bài được lên lịch thật.
+
 ### Yêu cầu AI đọc nội dung từ đường dẫn (URL)
 
 1. Dán trực tiếp URL công khai (`http://` hoặc `https://`) kèm yêu cầu vào khung chat.
@@ -65,6 +69,8 @@ Khi chế độ duyệt là **Hỏi duyệt** hoặc **Tự lưu Nháp**, thao t
 ---
 
 ## 3. Lập lịch tác vụ tự động bằng AI Routines
+
+**Mục đích:** **AI Routines** là chức năng hẹn giờ để AI Agent tự động làm việc ở chế độ nền theo lịch cố định (thông qua Temporal). Tính năng này giúp đội ngũ của bạn duy trì nhịp sản xuất đều đặn — như tự soạn bản nháp đầu tuần, viết lại bài cũ hiệu quả hoặc gửi tóm tắt báo cáo cuối tuần — mà không cần người trực tiếp mở chat nhắc AI mỗi lần.
 
 **Khi nào dùng:** Khi bạn muốn AI tự động làm việc định kỳ (ví dụ thứ Hai tóm tắt tin tạo bản nháp, thứ Tư tái chế bài viết cũ, thứ Sáu gửi báo cáo tuần).
 
@@ -99,6 +105,8 @@ Khi chế độ duyệt là **Hỏi duyệt** hoặc **Tự lưu Nháp**, thao t
 
 ## 4. Gửi ý tưởng và ảnh nhanh từ Telegram
 
+**Mục đích:** **Telegram Bot Intake** đóng vai trò như một hộp thư thu thập ý tưởng từ xa trên điện thoại. Khi bạn bắt gặp một đường dẫn hay hoặc chụp được vài tấm ảnh thực tế, bạn chỉ cần nhắn trực tiếp cho bot Telegram; hệ thống tự gom các tin nhắn rời rạc lại, tải ảnh lên kho Media của Postiz và nhờ AI tạo sẵn bản nháp **DRAFT** kèm link xem trước gửi lại cho bạn.
+
 **Khi nào dùng:** Khi Admin đã cấu hình **Telegram Bot Intake** và thêm `chat_id` của bạn vào danh sách cho phép (`Allowed Chat IDs`).
 
 1. Mở đoạn chat với bot Telegram của hệ thống.
@@ -107,3 +115,4 @@ Khi chế độ duyệt là **Hỏi duyệt** hoặc **Tự lưu Nháp**, thao t
    - Hệ thống tự tải ảnh/video đính kèm lên thư viện Media của Postiz.
    - AI gộp toàn bộ tin nhắn thành 1 ngữ cảnh duy nhất, viết bài và tạo bản **DRAFT** (hoặc đặt lịch nếu bạn ghi rõ giờ tương lai cụ thể và cấu hình cho phép).
 4. Bot Telegram sẽ phản hồi lại tin nhắn kèm **liên kết xem trước (`/p/<postId>?share=true`)** để bạn mở duyệt ngay trên điện thoại hoặc máy tính.
+
