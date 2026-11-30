@@ -15,6 +15,7 @@ import {
   BrandMemoryService,
   DEFAULT_BRAND_TOPICS,
 } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
+import { AiProfilePortabilityService } from '@gitroom/nestjs-libraries/database/prisma/ai-routines/ai-profile-portability.service';
 import {
   BrandMemoryDto,
   CreateBrandProfileDto,
@@ -24,7 +25,26 @@ import {
 @ApiTags('Brand Memory')
 @Controller('/brand-memory')
 export class BrandMemoryController {
-  constructor(private _brandMemoryService: BrandMemoryService) {}
+  constructor(
+    private _brandMemoryService: BrandMemoryService,
+    private _portabilityService: AiProfilePortabilityService
+  ) {}
+
+  @Get('/export-profile')
+  async exportProfile(@GetOrgFromRequest() org: Organization) {
+    return this._portabilityService.exportProfile(org.id);
+  }
+
+  @Post('/import-profile')
+  async importProfile(
+    @GetOrgFromRequest() org: Organization,
+    @Body() body: { markdown: string }
+  ) {
+    return this._portabilityService.importProfile(
+      org.id,
+      body?.markdown || ''
+    );
+  }
 
   @Get('/')
   async list(@GetOrgFromRequest() org: Organization) {

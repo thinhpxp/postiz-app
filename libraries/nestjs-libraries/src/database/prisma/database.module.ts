@@ -58,6 +58,7 @@ import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/database/prisma
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/database/prisma/brand-memory/brand-memory.service';
 import { AiRoutineRepository } from '@gitroom/nestjs-libraries/database/prisma/ai-routines/ai-routine.repository';
 import { AiRoutineService } from '@gitroom/nestjs-libraries/database/prisma/ai-routines/ai-routine.service';
+import { AiProfilePortabilityService } from '@gitroom/nestjs-libraries/database/prisma/ai-routines/ai-profile-portability.service';
 
 @Global()
 @Module({
@@ -125,6 +126,7 @@ import { AiRoutineService } from '@gitroom/nestjs-libraries/database/prisma/ai-r
     BrandMemoryService,
     AiRoutineRepository,
     AiRoutineService,
+    AiProfilePortabilityService,
   ],
   get exports() {
     return this.providers;

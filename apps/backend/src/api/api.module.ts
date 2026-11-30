@@ -52,6 +52,9 @@ import { AdminController } from '@gitroom/backend/api/routes/admin.controller';
 import { PlatformConfigController } from '@gitroom/backend/api/routes/platform-config.controller';
 import { BrandMemoryController } from '@gitroom/backend/api/routes/brand-memory.controller';
 import { AiRoutinesController } from '@gitroom/backend/api/routes/ai-routines.controller';
+import { IntakeConfigController } from '@gitroom/backend/api/routes/intake.config.controller';
+import { IntakeWebhookController } from '@gitroom/backend/api/routes/intake.webhook.controller';
+import { IntakeService } from '@gitroom/nestjs-libraries/chat/intake.service';
 import { AuthProviderManager } from '@gitroom/backend/services/auth/providers/providers.manager';
 import { GithubProvider } from '@gitroom/backend/services/auth/providers/github.provider';
 import { GoogleProvider } from '@gitroom/backend/services/auth/providers/google.provider';
@@ -86,6 +89,7 @@ const authenticatedController = [
   PlatformConfigController,
   BrandMemoryController,
   AiRoutinesController,
+  IntakeConfigController,
 ];
 @Module({
   imports: [UploadModule],
@@ -108,9 +112,11 @@ const authenticatedController = [
         OAuthController,
         MediaWidgetController,
         ClippingWidgetController,
+        IntakeWebhookController,
         ...authenticatedController,
       ],
   providers: [
+    IntakeService,
     AuthService,
     StripeService,
     PaymentService,

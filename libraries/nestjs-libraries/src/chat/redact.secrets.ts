@@ -64,7 +64,7 @@ export function redactSecrets(input: string): RedactResult {
 
   // Explicit key=value or key: value assignments for sensitive field names
   replaceWithFlag(
-    /\b(api[_-]?key|api[_-]?secret|access[_-]?token|refresh[_-]?token|client[_-]?secret|bot[_-]?token|secret[_-]?key|password|passwd)\s*([:=])\s*(['"]?)([^\s'"\n,;]{6,})\3/gi,
+    /\b(api[_-]?key|api[_-]?secret|access[_-]?token|refresh[_-]?token|client[_-]?secret|bot[_-]?token|webhook[_-]?secret|app[_-]?secret|zalo[_-]?(?:oa[_-]?)?token|secret[_-]?key|password|passwd)\s*([:=])\s*(['"]?)([^\s'"\n,;]{6,})\3/gi,
     (full, key, sep, quote, val) => {
       if (val === SECRET_REPLACEMENT) {
         return full;

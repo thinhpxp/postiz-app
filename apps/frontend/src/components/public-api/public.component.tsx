@@ -13,6 +13,10 @@ import { McpClientIcon } from '@gitroom/frontend/components/public-api/mcp.clien
 import { AiAssistantSettingsCard } from '@gitroom/frontend/components/agents/ai.config.component';
 import { BrandMemorySettingsCard } from '@gitroom/frontend/components/agents/brand-memory.component';
 import { AiRoutinesSettingsCard } from '@gitroom/frontend/components/agents/ai-routines.component';
+import {
+  AiProfilePortabilityCard,
+  IntakeSettingsCard,
+} from '@gitroom/frontend/components/agents/intake-profile.component';
 import clsx from 'clsx';
 
 // Remote clients can't set headers, they get a URL to paste (hint = where)
@@ -949,6 +953,12 @@ export const PublicComponent = () => {
 
       {/* Scheduled AI Routines */}
       <AiRoutinesSettingsCard />
+
+      {/* Telegram Remote Intake */}
+      <IntakeSettingsCard />
+
+      {/* Portable AI Profile Export / Import */}
+      <AiProfilePortabilityCard />
 
       {/* Postiz API Key & MCP Server / CLI for External Agents */}
       <PublicApiContent />
