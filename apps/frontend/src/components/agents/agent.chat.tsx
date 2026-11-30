@@ -21,7 +21,6 @@ import {
   CopilotKit,
   useCopilotAction,
   useCopilotChatInternal,
-  useCopilotMessagesContext,
 } from '@copilotkit/react-core';
 import {
   MediaPortal,
@@ -30,10 +29,6 @@ import {
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useParams } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import {
-  Message as CopilotMessage,
-  TextMessage,
-} from '@copilotkit/runtime-client-gql';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import dayjs from 'dayjs';
 import {
@@ -388,62 +383,148 @@ You can also use me as an MCP Server, check Settings >> Agents / Dev
   );
 };
 
+type LoadedChatMessage = {
+  id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+};
+
+const extractMessageText = (rawContent: any): string => {
+  if (!rawContent) return '';
+  let parsed = rawContent;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return parsed;
+    }
+  }
+  if (typeof parsed === 'string') return parsed;
+  if (typeof parsed?.content === 'string' && parsed.content) {
+    return parsed.content;
+  }
+  if (Array.isArray(parsed?.parts)) {
+    const text = parsed.parts
+      .map((part: any) => (part?.type === 'text' ? part.text || '' : ''))
+      .join('');
+    if (text) return text;
+    for (const part of parsed.parts) {
+      const inv = part?.toolInvocation;
+      if (
+        part?.type === 'tool-invocation' &&
+        inv?.toolName === 'approveAction' &&
+        inv?.args
+      ) {
+        const title = inv.args.title ? `**${inv.args.title}**\n` : '';
+        const summary = inv.args.summary || '';
+        const preview = inv.args.contentPreview
+          ? `\n\n${inv.args.contentPreview}`
+          : '';
+        if (title || summary || preview) {
+          return `${title}${summary}${preview}`.trim();
+        }
+      }
+    }
+  }
+  return '';
+};
+
 const LoadMessages: FC<{ id: string }> = ({ id }) => {
-  const { messages, setMessages } = useCopilotMessagesContext();
+  const { messages, setMessages, agent, isAvailable } =
+    useCopilotChatInternal();
   const fetch = useFetch();
   const currentId = useRef<string | null>(null);
-  const loaded = useRef<{ id: string; messages: CopilotMessage[] } | null>(
-    null
+  const agentRef = useRef(agent);
+  agentRef.current = agent;
+  const setMessagesRef = useRef(setMessages);
+  setMessagesRef.current = setMessages;
+  const restoreAttemptsRef = useRef(0);
+  const [loadVersion, setLoadVersion] = useState(0);
+  const loaded = useRef<{
+    id: string;
+    messages: LoadedChatMessage[];
+    ready: boolean;
+  } | null>(null);
+
+  const loadMessages = useCallback(
+    async (idToSet: string) => {
+      try {
+        const res = await fetch(`/copilot/${idToSet}/list`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const rawList = Array.isArray(data?.messages) ? data.messages : [];
+        const list = rawList
+          .map((p: any): LoadedChatMessage | null => {
+            const text = extractMessageText(p?.content);
+            if (!text.trim()) return null;
+            const role =
+              p?.role === 'user' || p?.role === 'assistant' || p?.role === 'system'
+                ? p.role
+                : null;
+            if (!role) return null;
+            return {
+              id: p.id || makeId(10),
+              role,
+              content: text,
+            };
+          })
+          .filter((m): m is LoadedChatMessage => m !== null);
+
+        if (currentId.current !== idToSet) {
+          return;
+        }
+
+        loaded.current = { id: idToSet, messages: list, ready: true };
+        restoreAttemptsRef.current = 0;
+        if (agentRef.current) {
+          setMessagesRef.current(list as any);
+        }
+        setLoadVersion((v) => v + 1);
+      } catch (err) {
+        console.error('Failed to load conversation messages:', err);
+      }
+    },
+    [fetch]
   );
-
-  const loadMessages = useCallback(async (idToSet: string) => {
-    const data = await (await fetch(`/copilot/${idToSet}/list`)).json();
-    const list = data.messages.map((p: any) => {
-      return new TextMessage({
-        content:
-          p.content.content ||
-          (p.content.parts || [])
-            .map((part: any) => (part.type === 'text' ? part.text : ''))
-            .join(''),
-        role: p.role,
-      });
-    });
-
-    if (currentId.current !== idToSet) {
-      return;
-    }
-
-    loaded.current = { id: idToSet, messages: list };
-    setMessages(list);
-  }, []);
 
   useEffect(() => {
     currentId.current = id;
+    restoreAttemptsRef.current = 0;
     if (id === 'new') {
-      loaded.current = { id, messages: [] };
-      setMessages([]);
+      loaded.current = { id, messages: [], ready: true };
+      if (agentRef.current) {
+        setMessagesRef.current([]);
+      }
       return;
     }
-    loaded.current = null;
+    loaded.current = { id, messages: [], ready: false };
+    if (agentRef.current) {
+      setMessagesRef.current([]);
+    }
     loadMessages(id);
-  }, [id]);
+  }, [id, loadMessages]);
 
-  // CopilotKit resolves loadAgentState to an empty list for Mastra local agents
-  // and can clobber the messages we hold, depending on which request resolves last
+  // CopilotKit v1.72 stores CopilotChat messages on `agent.messages` (not legacy
+  // CopilotMessagesContext) and resets them during `connectAgent` on thread switches.
   useEffect(() => {
-    if (loaded.current?.id !== id) {
+    if (!loaded.current || loaded.current.id !== id || !loaded.current.ready) {
       return;
     }
 
-    if (messages.length) {
-      loaded.current.messages = messages;
+    if (messages.length > 0) {
+      loaded.current.messages = messages as any;
       return;
     }
 
-    if (loaded.current.messages.length) {
-      setMessages(loaded.current.messages);
+    if (
+      agent &&
+      loaded.current.messages.length > 0 &&
+      restoreAttemptsRef.current < 5
+    ) {
+      restoreAttemptsRef.current += 1;
+      setMessages(loaded.current.messages as any);
     }
-  }, [messages, id]);
+  }, [messages, id, agent, isAvailable, loadVersion, setMessages]);
 
   return null;
 };
