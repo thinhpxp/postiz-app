@@ -943,28 +943,42 @@ type AgentsSettingsSubTab = 'ai' | 'brand' | 'routines' | 'external' | 'all';
 
 const SUB_TABS: Array<{
   id: AgentsSettingsSubTab;
-  label: string;
-  desc: string;
+  labelKey: string;
+  labelFallback: string;
+  descKey: string;
+  descFallback: string;
 }> = [
   {
     id: 'ai',
-    label: '1. AI & Quyền duyệt',
-    desc: 'Thiết lập API Key, model AI dùng chung và mức độ yêu cầu duyệt thẻ Approval Card tại /agents.',
+    labelKey: 'agents_tab_ai',
+    labelFallback: '1. AI & Approval',
+    descKey: 'agents_tab_ai_desc',
+    descFallback:
+      'Configure API Key, shared AI model, and Approval Card confirmation policy at /agents.',
   },
   {
     id: 'brand',
-    label: '2. Brand Memory & Hồ sơ (.md)',
-    desc: 'Quản lý thông tin thương hiệu theo từng Brand/Topic và xuất/nhập bản sao lưu đội ngũ AI.',
+    labelKey: 'agents_tab_brand',
+    labelFallback: '2. Brand Memory & Profile (.md)',
+    descKey: 'agents_tab_brand_desc',
+    descFallback:
+      'Manage brand knowledge by Brand/Topic and export or import portable AI team backups.',
   },
   {
     id: 'routines',
-    label: '3. Tác vụ tự động (Routines)',
-    desc: 'Lập lịch để AI tự chạy nền định kỳ trên Temporal (tạo bản nháp, tái chế bài hoặc báo cáo tuần).',
+    labelKey: 'agents_tab_routines',
+    labelFallback: '3. Automated Routines',
+    descKey: 'agents_tab_routines_desc',
+    descFallback:
+      'Schedule background AI tasks via Temporal (draft newsletters, content repurposing, or weekly reports).',
   },
   {
     id: 'external',
-    label: '4. Telegram & MCP / API',
-    desc: 'Nhận ý tưởng/ảnh qua Telegram Bot Webhook hoặc kết nối các công cụ ngoài qua API Key, CLI và MCP.',
+    labelKey: 'agents_tab_external',
+    labelFallback: '4. Telegram & MCP / API',
+    descKey: 'agents_tab_external_desc',
+    descFallback:
+      'Receive ideas/photos via Telegram Bot Webhook or connect external clients using API Keys, CLI, and MCP.',
   },
 ];
 
@@ -1013,9 +1027,10 @@ export const PublicComponent = () => {
   );
   const routines = routinesData?.routines || [];
   const activeRoutines = routines.filter((r) => r.isActive).length;
-  const approvalShortLabel =
-    APPROVAL_MODE_OPTIONS.find((o) => o.id === (aiConfig?.approvalMode || 'ask'))
-      ?.shortLabel || 'Hỏi duyệt';
+  const approvalOpt =
+    APPROVAL_MODE_OPTIONS.find((o) => o.id === (aiConfig?.approvalMode || 'ask')) ||
+    APPROVAL_MODE_OPTIONS[0];
+  const approvalShortLabel = t(approvalOpt.shortLabelKey, approvalOpt.shortLabel);
 
   const activeMeta = SUB_TABS.find((item) => item.id === subTab);
 
@@ -1025,12 +1040,12 @@ export const PublicComponent = () => {
       <div className="flex items-start justify-between gap-[12px] flex-wrap">
         <div className="flex flex-col gap-[4px]">
           <h2 className="text-[20px] font-semibold text-textColor">
-            {t('agents', 'Trung tâm Quản trị AI & Agents')}
+            {t('ai_agents_center_title', 'AI & Agents Control Center')}
           </h2>
           <p className="text-[13px] text-customColor18">
             {t(
-              'agents_page_desc',
-              'Cấu hình tập trung Trợ lý AI, Brand Memory, lịch chạy tự động AI Routines, Telegram Intake và kết nối API / MCP.'
+              'ai_agents_center_desc',
+              'Centrally configure your AI Assistant, Brand Memory, scheduled AI Routines, Telegram Intake, and API / MCP connections.'
             )}
           </p>
         </div>
@@ -1038,7 +1053,7 @@ export const PublicComponent = () => {
           href="/agents"
           className="px-[14px] h-[34px] rounded-[8px] bg-btnSimple hover:bg-boxHover border border-newBorder text-[12px] font-[600] flex items-center gap-[6px] text-textColor transition-colors shrink-0"
         >
-          <span>Mở Không gian Chat AI (/agents)</span>
+          <span>{t('open_ai_chat_space', 'Open AI Chat Workspace (/agents)')}</span>
           <span>→</span>
         </Link>
       </div>
@@ -1057,7 +1072,7 @@ export const PublicComponent = () => {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
-              1. Trợ lý AI
+              {t('overview_ai_label', '1. AI Assistant')}
             </span>
             <span
               className={clsx(
@@ -1067,14 +1082,17 @@ export const PublicComponent = () => {
                   : 'bg-zinc-500/15 text-zinc-400'
               )}
             >
-              {aiConfig?.isConfigured ? 'Hoạt động' : 'Chưa cấu hình'}
+              {aiConfig?.isConfigured
+                ? t('overview_status_active', 'Active')
+                : t('not_configured', 'Not configured')}
             </span>
           </div>
           <div className="text-[13px] font-[600] text-textColor truncate">
-            {aiConfig?.model || 'Chưa chọn model'}
+            {aiConfig?.model || t('overview_no_model', 'No model selected')}
           </div>
           <div className="text-[11px] text-customColor18">
-            Quyền duyệt: <strong className="text-textColor">{approvalShortLabel}</strong>
+            {t('overview_approval_prefix', 'Approval:')}{' '}
+            <strong className="text-textColor">{approvalShortLabel}</strong>
           </div>
         </button>
 
@@ -1090,17 +1108,23 @@ export const PublicComponent = () => {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
-              2. Brand Memory
+              {t('overview_brand_label', '2. Brand Memory')}
             </span>
             <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-indigo-500/15 text-indigo-400">
-              {brands.length} hồ sơ
+              {t('overview_brand_profiles_count', {
+                defaultValue: '{{count}} profiles',
+                count: brands.length,
+              })}
             </span>
           </div>
           <div className="text-[13px] font-[600] text-textColor">
-            {totalTopics} chủ đề đã lưu
+            {t('overview_brand_topics_count', {
+              defaultValue: '{{count}} topics saved',
+              count: totalTopics,
+            })}
           </div>
           <div className="text-[11px] text-customColor18">
-            Kèm sao lưu &amp; chia sẻ `.md`
+            {t('overview_brand_subtitle', 'Includes .md backup & sharing')}
           </div>
         </button>
 
@@ -1116,7 +1140,7 @@ export const PublicComponent = () => {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
-              3. AI Routines
+              {t('overview_routines_label', '3. AI Routines')}
             </span>
             <span
               className={clsx(
@@ -1126,14 +1150,20 @@ export const PublicComponent = () => {
                   : 'bg-zinc-500/15 text-zinc-400'
               )}
             >
-              {activeRoutines} đang chạy
+              {t('overview_routines_active_count', {
+                defaultValue: '{{count}} running',
+                count: activeRoutines,
+              })}
             </span>
           </div>
           <div className="text-[13px] font-[600] text-textColor">
-            {routines.length} tác vụ định kỳ
+            {t('overview_routines_total_count', {
+              defaultValue: '{{count}} scheduled tasks',
+              count: routines.length,
+            })}
           </div>
           <div className="text-[11px] text-customColor18">
-            Temporal · OverlapPolicy.SKIP
+            {t('overview_routines_subtitle', 'Temporal · OverlapPolicy.SKIP')}
           </div>
         </button>
 
@@ -1149,7 +1179,7 @@ export const PublicComponent = () => {
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-[600] uppercase tracking-wider text-customColor18">
-              4. Kết nối ngoài
+              {t('overview_external_label', '4. External Integrations')}
             </span>
             <span
               className={clsx(
@@ -1159,14 +1189,19 @@ export const PublicComponent = () => {
                   : 'bg-zinc-500/15 text-zinc-400'
               )}
             >
-              {intakeData?.telegram?.isConfigured ? 'Telegram bật' : 'Chưa bật TG'}
+              {intakeData?.telegram?.isConfigured
+                ? t('overview_tg_on', 'Telegram On')
+                : t('overview_tg_off', 'TG Off')}
             </span>
           </div>
           <div className="text-[13px] font-[600] text-textColor">
             Telegram · API · MCP
           </div>
           <div className="text-[11px] text-customColor18">
-            Gom tin Telegram: {intakeData?.telegram?.debounceSeconds || 6}s
+            {t('overview_tg_debounce', {
+              defaultValue: 'Telegram debounce window: {{seconds}}s',
+              seconds: intakeData?.telegram?.debounceSeconds || 6,
+            })}
           </div>
         </button>
       </div>
@@ -1186,7 +1221,7 @@ export const PublicComponent = () => {
                   : 'bg-newBgColorInnerInner text-textColor/80 border-newBorder hover:bg-boxHover hover:text-textColor'
               )}
             >
-              {item.label}
+              {t(item.labelKey, item.labelFallback)}
             </button>
           ))}
         </div>
@@ -1201,15 +1236,19 @@ export const PublicComponent = () => {
               : 'bg-btnSimple text-customColor18 border-newBorder hover:text-textColor hover:bg-boxHover'
           )}
         >
-          {subTab === 'all' ? 'Thu gọn về Sub-tab' : 'Hiện tất cả các mục'}
+          {subTab === 'all'
+            ? t('agents_collapse_subtabs', 'Collapse to Sub-tabs')
+            : t('agents_show_all_sections', 'Show All Sections')}
         </button>
       </div>
 
       {/* Active Sub-tab Description Banner */}
       {activeMeta && (
         <div className="px-[14px] py-[10px] rounded-[8px] bg-newBgColorInner border border-newBorder text-[12px] text-customColor18">
-          <span className="font-[600] text-textColor">Mục đích nhóm này: </span>
-          {activeMeta.desc}
+          <span className="font-[600] text-textColor">
+            {t('agents_section_purpose', 'Section purpose: ')}
+          </span>
+          {t(activeMeta.descKey, activeMeta.descFallback)}
         </div>
       )}
 

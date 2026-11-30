@@ -11,27 +11,39 @@ export type AiApprovalMode = 'ask' | 'auto_draft' | 'full';
 
 export const APPROVAL_MODE_OPTIONS: {
   id: AiApprovalMode;
+  labelKey: string;
+  shortLabelKey: string;
+  descKey: string;
   label: string;
   shortLabel: string;
   desc: string;
 }[] = [
   {
     id: 'ask',
-    label: 'Hỏi xác nhận (An toàn)',
-    shortLabel: 'Hỏi duyệt',
-    desc: 'Luôn hiện thẻ Approval Card trước khi AI tạo/lên lịch/xóa bài hoặc ghi Brand Memory.',
+    labelKey: 'ai_approval_ask_label',
+    shortLabelKey: 'ai_approval_ask_short',
+    descKey: 'ai_approval_ask_desc',
+    label: 'Ask Confirmation (Safe)',
+    shortLabel: 'Ask approval',
+    desc: 'Always show an Approval Card before creating, scheduling, deleting posts, or writing Brand Memory.',
   },
   {
     id: 'auto_draft',
-    label: 'Tự lưu Nháp, hỏi khi Lên lịch / Xóa',
-    shortLabel: 'Tự lưu Nháp',
-    desc: 'AI tự lưu Nháp & Brand Memory, nhưng hỏi duyệt trước khi Lên lịch, Đăng ngay hoặc Xóa bài.',
+    labelKey: 'ai_approval_auto_draft_label',
+    shortLabelKey: 'ai_approval_auto_draft_short',
+    descKey: 'ai_approval_auto_draft_desc',
+    label: 'Auto Draft, Ask on Schedule/Delete',
+    shortLabel: 'Auto Draft',
+    desc: 'AI automatically saves drafts and Brand Memory, but still asks approval before scheduling, publishing now, or deleting.',
   },
   {
     id: 'full',
-    label: 'Tự động toàn phần',
-    shortLabel: 'Tự động',
-    desc: 'AI thực thi trọn gói theo yêu cầu mà không dừng chờ bấm duyệt.',
+    labelKey: 'ai_approval_full_label',
+    shortLabelKey: 'ai_approval_full_short',
+    descKey: 'ai_approval_full_desc',
+    label: 'Full Autonomous',
+    shortLabel: 'Autonomous',
+    desc: 'AI executes requested actions immediately without pausing for manual card approval.',
   },
 ];
 
@@ -51,7 +63,7 @@ export const ApprovalModeSelector: FC<{
             : 'text-[12px] text-customColor18'
         )}
       >
-        {t('ai_approval_mode_label', 'Chế độ duyệt hành động (Approval Mode)')}
+        {t('ai_approval_mode_label', 'Action Approval Mode')}
       </label>
       <div
         className={clsx(
@@ -76,7 +88,7 @@ export const ApprovalModeSelector: FC<{
             >
               <div className="flex items-center justify-between gap-[6px]">
                 <span className="text-[12px] font-[600] text-textColor">
-                  {opt.label}
+                  {t(opt.labelKey, opt.label)}
                 </span>
                 <span
                   className={clsx(
@@ -86,7 +98,7 @@ export const ApprovalModeSelector: FC<{
                 />
               </div>
               <span className="text-[11px] leading-[1.35] opacity-85">
-                {opt.desc}
+                {t(opt.descKey, opt.desc)}
               </span>
             </button>
           );
@@ -111,11 +123,13 @@ export type PresetCategory = 'cloud' | 'fast' | 'router' | 'local';
 export interface Preset {
   id: string;
   name: string;
+  nameKey?: string;
   category: PresetCategory;
   model: string;
   baseUrl: string;
   authStrategy: 'bearer_token' | 'api_key_header' | 'no_auth';
   placeholderKey: string;
+  placeholderKeyI18n?: string;
   docUrl: string;
   description: string;
   quickModels?: string[];
@@ -151,7 +165,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'AIzaSy...',
     docUrl: 'https://aistudio.google.com/app/apikey',
-    description: 'Gemini 3.1 Flash-Lite / 2.5 Flash qua OpenAI-compatible endpoint',
+    description: 'Gemini 3.1 Flash-Lite / 2.5 Flash via OpenAI-compatible endpoint',
     quickModels: ['gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.0-flash'],
   },
   {
@@ -175,7 +189,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'sk-...',
     docUrl: 'https://platform.deepseek.com/api_keys',
-    description: 'DeepSeek V3 & R1 reasoning models với chi phí cực thấp',
+    description: 'DeepSeek V3 & R1 reasoning models at ultra-low cost',
     quickModels: ['deepseek-chat', 'deepseek-reasoner'],
   },
   {
@@ -187,7 +201,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'xai-...',
     docUrl: 'https://console.x.ai/',
-    description: 'Grok-3 & Grok-2 models từ xAI',
+    description: 'Grok-3 & Grok-2 models from xAI',
     quickModels: ['grok-3-mini', 'grok-2', 'grok-2-mini'],
   },
   {
@@ -199,7 +213,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'coh-...',
     docUrl: 'https://dashboard.cohere.com/api-keys',
-    description: 'Command R+ models qua compatibility endpoint',
+    description: 'Command R+ models via OpenAI compatibility endpoint',
     quickModels: ['command-r-plus', 'command-r', 'command-light'],
   },
 
@@ -213,7 +227,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'gsk_...',
     docUrl: 'https://console.groq.com/keys',
-    description: 'Inference siêu tốc trên chip LPU chuyên dụng',
+    description: 'Ultra-fast inference on dedicated LPU hardware',
     quickModels: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'],
   },
   {
@@ -225,7 +239,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'together-...',
     docUrl: 'https://api.together.ai/settings/api-keys',
-    description: '200+ Open-weight models với throughput cao',
+    description: '200+ open-weight models with high throughput',
     quickModels: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'meta-llama/Meta-Llama-3.1-8B-Instruct-Turbo'],
   },
   {
@@ -237,7 +251,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'fw_...',
     docUrl: 'https://fireworks.ai/api-keys',
-    description: 'Inference tốc độ cao tối ưu hóa cho ứng dụng production',
+    description: 'High-speed inference optimized for production apps',
     quickModels: ['accounts/fireworks/models/llama-v3p3-70b-instruct', 'accounts/fireworks/models/llama-v3p1-8b-instruct'],
   },
   {
@@ -249,7 +263,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'di_...',
     docUrl: 'https://deepinfra.com/dash/api_keys',
-    description: 'Serverless inference giá siêu rẻ cho mô hình mã nguồn mở',
+    description: 'Low-cost serverless inference for open models',
     quickModels: ['meta-llama/Llama-3.3-70B-Instruct', 'meta-llama/Meta-Llama-3.1-8B-Instruct'],
   },
   {
@@ -261,7 +275,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'csk-...',
     docUrl: 'https://cloud.cerebras.ai/',
-    description: 'Inference trên phần cứng Wafer-Scale Engine cực nhanh',
+    description: 'Ultra-fast Wafer-Scale Engine inference',
     quickModels: ['llama3.1-70b', 'llama3.1-8b'],
   },
   {
@@ -273,7 +287,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'hyp-...',
     docUrl: 'https://app.hyperbolic.xyz/settings',
-    description: 'Mạng lưới GPU phi tập trung tối ưu chi phí',
+    description: 'Cost-optimized decentralized GPU network',
     quickModels: ['meta-llama/Llama-3.3-70B-Instruct', 'deepseek-ai/DeepSeek-V3'],
   },
 
@@ -287,7 +301,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'sk-or-v1-...',
     docUrl: 'https://openrouter.ai/keys',
-    description: 'Truy cập 300+ models (Claude, GPT, Gemini, Llama) bằng 1 key duy nhất',
+    description: 'Access 300+ models (Claude, GPT, Gemini, Llama) with 1 key',
     quickModels: ['openai/gpt-4o', 'anthropic/claude-3.5-sonnet', 'google/gemini-2.0-flash-001', 'deepseek/deepseek-chat'],
   },
   {
@@ -299,7 +313,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'sk-...',
     docUrl: 'https://cloud.siliconflow.cn/account/ak',
-    description: 'Hạ tầng AI đa mô hình tại Châu Á (Qwen, DeepSeek, GLM)',
+    description: 'Multi-model AI infrastructure in Asia (Qwen, DeepSeek, GLM)',
     quickModels: ['Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-R1'],
   },
   {
@@ -311,7 +325,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'sk-...',
     docUrl: 'https://dashscope.console.aliyun.com/apiKey',
-    description: 'Mô hình ngôn ngữ Qwen hàng đầu từ Alibaba Cloud',
+    description: 'Flagship Qwen language models from Alibaba Cloud',
     quickModels: ['qwen-max', 'qwen-plus', 'qwen-turbo'],
   },
   {
@@ -323,7 +337,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'nv-...',
     docUrl: 'https://novita.ai/dashboard/key',
-    description: 'Inference platform hỗ trợ text generation và media AI',
+    description: 'Inference platform for text generation and media AI',
     quickModels: ['meta-llama/llama-3.1-70b-instruct', 'deepseek/deepseek-r1'],
   },
   {
@@ -335,7 +349,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'bearer_token',
     placeholderKey: 'pplx-...',
     docUrl: 'https://www.perplexity.ai/settings/api',
-    description: 'Mô hình AI tích hợp tìm kiếm web thời gian thực',
+    description: 'AI models with real-time web search built in',
     quickModels: ['sonar-pro', 'sonar'],
   },
   {
@@ -347,7 +361,7 @@ export const PRESETS: Preset[] = [
     authStrategy: 'api_key_header',
     placeholderKey: 'azure-api-key...',
     docUrl: 'https://portal.azure.com',
-    description: 'Microsoft Azure OpenAI Enterprise với xác thực api-key header',
+    description: 'Microsoft Azure OpenAI Enterprise with api-key header auth',
     quickModels: ['gpt-4o', 'gpt-4o-mini'],
   },
 
@@ -359,9 +373,10 @@ export const PRESETS: Preset[] = [
     model: 'llama3.2',
     baseUrl: 'http://localhost:11434/v1',
     authStrategy: 'no_auth',
-    placeholderKey: '(Không cần API key)',
+    placeholderKey: '(No API key required)',
+    placeholderKeyI18n: 'ai_placeholder_no_key',
     docUrl: 'https://ollama.com',
-    description: 'Chạy mô hình AI cục bộ trên máy của bạn (100% riêng tư)',
+    description: 'Run local AI models on your machine (100% private)',
     quickModels: ['llama3.2', 'deepseek-r1:8b', 'qwen2.5:7b', 'mistral'],
   },
   {
@@ -371,9 +386,10 @@ export const PRESETS: Preset[] = [
     model: 'local-model',
     baseUrl: 'http://localhost:1234/v1',
     authStrategy: 'no_auth',
-    placeholderKey: '(Không cần API key)',
+    placeholderKey: '(No API key required)',
+    placeholderKeyI18n: 'ai_placeholder_no_key',
     docUrl: 'https://lmstudio.ai',
-    description: 'Giao diện desktop quản lý và chạy local LLM dễ dàng',
+    description: 'Desktop interface to manage and run local LLMs easily',
     quickModels: ['local-model'],
   },
   {
@@ -383,9 +399,10 @@ export const PRESETS: Preset[] = [
     model: 'meta-llama/Llama-3-8b',
     baseUrl: 'http://localhost:8000/v1',
     authStrategy: 'no_auth',
-    placeholderKey: '(Tùy chọn API key nếu có đặt token)',
+    placeholderKey: '(Optional API key if auth is enabled)',
+    placeholderKeyI18n: 'ai_placeholder_optional_key',
     docUrl: 'https://docs.vllm.ai',
-    description: 'Máy chủ inference hiệu năng cao cho doanh nghiệp tự host',
+    description: 'High-throughput self-hosted enterprise inference server',
     quickModels: ['meta-llama/Llama-3-8b'],
   },
   {
@@ -395,9 +412,10 @@ export const PRESETS: Preset[] = [
     model: 'gpt-3.5-turbo',
     baseUrl: 'http://localhost:8080/v1',
     authStrategy: 'no_auth',
-    placeholderKey: '(Không cần API key)',
+    placeholderKey: '(No API key required)',
+    placeholderKeyI18n: 'ai_placeholder_no_key',
     docUrl: 'https://localai.io',
-    description: 'Bản thay thế cục bộ hoàn chỉnh cho OpenAI',
+    description: 'Complete local drop-in replacement for OpenAI',
     quickModels: ['gpt-3.5-turbo', 'gpt-4'],
   },
   {
@@ -407,21 +425,23 @@ export const PRESETS: Preset[] = [
     model: 'mistral-7b',
     baseUrl: 'http://localhost:1337/v1',
     authStrategy: 'no_auth',
-    placeholderKey: '(Không cần API key)',
+    placeholderKey: '(No API key required)',
+    placeholderKeyI18n: 'ai_placeholder_no_key',
     docUrl: 'https://jan.ai',
-    description: 'Local AI assistant mã nguồn mở với local API server',
+    description: 'Open-source local AI assistant with local API server',
     quickModels: ['mistral-7b', 'llama-3.2-3b'],
   },
   {
     id: 'custom',
-    name: 'Tùy chỉnh (OpenAI-Compatible)',
+    name: 'Custom (OpenAI-Compatible)',
+    nameKey: 'ai_preset_custom_name',
     category: 'local',
     model: 'gpt-4.1',
     baseUrl: 'https://api.example.com/v1',
     authStrategy: 'bearer_token',
     placeholderKey: 'sk-...',
     docUrl: '',
-    description: 'Kết nối bất kỳ máy chủ nào hỗ trợ chuẩn OpenAI API',
+    description: 'Connect any server supporting the OpenAI API specification',
     quickModels: ['gpt-4.1', 'custom-model'],
   },
 ];
@@ -478,7 +498,7 @@ export const AiConfigSetup: FC<{
     e?.stopPropagation?.();
     if (authStrategy !== 'no_auth' && !apiKey.trim()) {
       toaster.show(
-        t('ai_api_key_required', 'Vui lòng nhập API Key để kích hoạt AI'),
+        t('ai_api_key_required', 'Please provide an API Key to activate AI'),
         'warning'
       );
       return;
@@ -498,18 +518,18 @@ export const AiConfigSetup: FC<{
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson?.message || 'Không thể lưu cấu hình AI');
+        throw new Error(errJson?.message || t('ai_save_failed', 'Failed to save AI configuration'));
       }
 
       const updated = await res.json();
       toaster.show(
-        t('ai_saved_success', 'Đã lưu và kích hoạt trợ lý AI thành công!'),
+        t('ai_saved_success', 'AI Assistant configured and activated successfully!'),
         'success'
       );
       onSaveSuccess(updated);
     } catch (err: any) {
       toaster.show(
-        err?.message || t('ai_save_failed', 'Lỗi khi lưu cấu hình AI'),
+        err?.message || t('ai_save_failed', 'Failed to save AI configuration'),
         'warning'
       );
     } finally {
@@ -537,12 +557,12 @@ export const AiConfigSetup: FC<{
             </svg>
           </div>
           <h3 className="text-xl font-semibold mb-2">
-            {t('ai_assistant_not_configured', 'Trợ lý AI chưa được kích hoạt')}
+            {t('ai_assistant_not_configured', 'AI Assistant is not configured')}
           </h3>
           <p className="text-sm text-textColor/70 mb-4 leading-relaxed">
             {t(
               'ai_assistant_admin_only',
-              'Chức năng AI Assistant chưa được cấu hình. Chỉ Quản trị viên (Admin) mới có quyền thiết lập API Key. Vui lòng liên hệ Admin của hệ thống để kích hoạt.'
+              'AI Assistant is not configured yet. Only administrators can set up the API key. Please contact an instance admin to activate it.'
             )}
           </p>
         </div>
@@ -573,13 +593,13 @@ export const AiConfigSetup: FC<{
             <h2 className="text-xl sm:text-2xl font-bold">
               {t(
                 'ai_assistant_setup_title',
-                'Cấu hình Trợ lý AI (Postiz AI Assistant)'
+                'Configure AI Assistant (Postiz Copilot)'
               )}
             </h2>
             <p className="text-xs sm:text-sm text-textColor/70 mt-1">
               {t(
                 'ai_assistant_setup_desc',
-                'Khai báo API Key của OpenAI hoặc nhà cung cấp AI tương thích ngay tại đây mà không cần sửa tệp cấu hình máy chủ.'
+                'Configure your OpenAI API key or compatible AI provider directly here without modifying server configuration files.'
               )}
             </p>
           </div>
@@ -606,7 +626,7 @@ export const AiConfigSetup: FC<{
                   )}
                 >
                   <span>{cat.icon}</span>
-                  <span>{cat.label}</span>
+                  <span>{t(`ai_cat_${cat.id}`, cat.label)}</span>
                 </button>
               ))}
             </div>
@@ -626,7 +646,7 @@ export const AiConfigSetup: FC<{
                   )}
                 >
                   <div className="font-semibold text-xs flex items-center justify-between">
-                    <span>{preset.name}</span>
+                    <span>{preset.nameKey ? t(preset.nameKey, preset.name) : preset.name}</span>
                     {preset.authStrategy === 'no_auth' && (
                       <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-1.5 py-0.5 rounded font-mono">
                         Local
@@ -634,7 +654,7 @@ export const AiConfigSetup: FC<{
                     )}
                   </div>
                   <div className="text-[11px] text-textColor/60 truncate mt-1">
-                    {preset.description}
+                    {t(`ai_preset_${preset.id}_desc`, preset.description)}
                   </div>
                 </button>
               ))}
@@ -646,7 +666,7 @@ export const AiConfigSetup: FC<{
             <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-lg text-xs text-emerald-600 dark:text-emerald-400 flex items-start gap-2">
               <span className="text-base">💡</span>
               <div>
-                <span className="font-semibold">Mô hình cục bộ (Local AI):</span> Không cần API key. Đảm bảo bạn đã khởi động máy chủ (ví dụ: <code className="font-mono bg-emerald-500/20 px-1 rounded">ollama serve</code> hoặc LM Studio) tại Base URL bên dưới.
+                <span className="font-semibold">{t('ai_local_model_title', 'Local AI Model:')}</span>{' '}{t('ai_local_model_body', 'No API key required. Ensure your local server (e.g. ollama serve or LM Studio) is running at the Base URL below.')}
               </div>
             </div>
           ) : (
@@ -663,7 +683,7 @@ export const AiConfigSetup: FC<{
                     rel="noopener noreferrer"
                     className="text-xs text-[#612BD3] hover:underline"
                   >
-                    {t('get_api_key_link', 'Lấy API Key')} &rarr;
+                    {t('get_api_key_link', 'Get API Key')} &rarr;
                   </a>
                 )}
               </div>
@@ -672,7 +692,7 @@ export const AiConfigSetup: FC<{
                   type={showKey ? 'text' : 'password'}
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder={currentPreset.placeholderKey}
+                  placeholder={currentPreset.placeholderKeyI18n ? t(currentPreset.placeholderKeyI18n, currentPreset.placeholderKey) : currentPreset.placeholderKey}
                   required={authStrategy !== 'no_auth'}
                   className="w-full bg-newBgColorInner border border-newTableBorder rounded-lg px-3.5 py-2.5 text-sm text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3] pr-10 font-mono"
                 />
@@ -722,7 +742,7 @@ export const AiConfigSetup: FC<{
               <p className="text-[11px] text-textColor/50 mt-1">
                 {t(
                   'api_key_stored_securely',
-                  'Khóa API được mã hóa an toàn trong cơ sở dữ liệu và chỉ kích hoạt tại máy chủ của bạn.'
+                  'API keys are securely encrypted in the database and only decrypted at runtime.'
                 )}
               </p>
             </div>
@@ -731,7 +751,7 @@ export const AiConfigSetup: FC<{
           {/* Model Name */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-textColor/70 mb-1.5">
-              {t('model_label', 'Mô hình AI (Model)')}
+              {t('model_label', 'AI Model')}
             </label>
             <input
               type="text"
@@ -764,19 +784,19 @@ export const AiConfigSetup: FC<{
           {/* Base URL (Optional) */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-textColor/70 mb-1.5">
-              {t('base_url_label', 'API Base URL (Tùy chọn)')}
+              {t('base_url_label', 'API Base URL (Optional)')}
             </label>
             <input
               type="text"
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
-              placeholder="https://api.openai.com/v1 (để trống nếu dùng OpenAI mặc định)"
+              placeholder={t('ai_base_url_placeholder', 'https://api.openai.com/v1 (leave empty for default OpenAI)')}
               className="w-full bg-newBgColorInner border border-newTableBorder rounded-lg px-3.5 py-2.5 text-sm text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3] font-mono text-xs"
             />
             <p className="text-[11px] text-textColor/50 mt-1">
               {t(
                 'base_url_desc',
-                'Hỗ trợ OpenRouter, DeepSeek, Ollama, vLLM hoặc Reverse Proxy tương thích với chuẩn OpenAI.'
+                'Supports OpenRouter, DeepSeek, Ollama, vLLM, or any OpenAI-compatible reverse proxy.'
               )}
             </p>
           </div>
@@ -810,7 +830,7 @@ export const AiConfigSetup: FC<{
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     />
                   </svg>
-                  <span>{t('saving', 'Đang lưu & kết nối...')}</span>
+                  <span>{t('saving', 'Saving...')}</span>
                 </>
               ) : (
                 <>
@@ -828,7 +848,7 @@ export const AiConfigSetup: FC<{
                     />
                   </svg>
                   <span>
-                    {t('save_and_activate_ai', 'Lưu & Kích hoạt Trợ lý AI')}
+                    {t('save_and_activate_ai', 'Save & Activate AI Assistant')}
                   </span>
                 </>
               )}
@@ -901,19 +921,19 @@ export const AiConfigModal: FC<{
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson?.message || 'Không thể cập nhật cấu hình AI');
+        throw new Error(errJson?.message || t('ai_update_failed', 'Failed to update AI configuration'));
       }
 
       const updated = await res.json();
       toaster.show(
-        t('ai_saved_success', 'Đã lưu cấu hình AI thành công!'),
+        t('ai_saved_success', 'AI Assistant configured and activated successfully!'),
         'success'
       );
       onSaveSuccess(updated);
       onClose();
     } catch (err: any) {
       toaster.show(
-        err?.message || t('ai_save_failed', 'Lỗi khi lưu cấu hình AI'),
+        err?.message || t('ai_save_failed', 'Failed to save AI configuration'),
         'warning'
       );
     } finally {
@@ -926,7 +946,7 @@ export const AiConfigModal: FC<{
       !confirm(
         t(
           'ai_delete_confirm',
-          'Bạn có chắc chắn muốn gỡ cấu hình AI? Trợ lý AI sẽ ngừng hoạt động cho đến khi được cấu hình lại.'
+          'Are you sure you want to remove the AI configuration? The AI assistant will stop working until reconfigured.'
         )
       )
     ) {
@@ -940,14 +960,14 @@ export const AiConfigModal: FC<{
       });
 
       if (!res.ok) {
-        throw new Error('Không thể gỡ cấu hình AI');
+        throw new Error(t('ai_remove_failed', 'Failed to remove AI configuration'));
       }
 
-      toaster.show(t('ai_deleted_success', 'Đã gỡ cấu hình AI!'), 'success');
+      toaster.show(t('ai_deleted_success', 'AI configuration removed!'), 'success');
       onDeleteSuccess();
       onClose();
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi khi gỡ cấu hình', 'warning');
+      toaster.show(err?.message || t('ai_remove_failed', 'Failed to remove AI configuration'), 'warning');
     } finally {
       setIsDeleting(false);
     }
@@ -981,15 +1001,16 @@ export const AiConfigModal: FC<{
             </div>
             <div>
               <h3 className="text-lg font-bold">
-                {t('ai_settings_title', 'Cấu hình Trợ lý AI')}
+                {t('ai_settings_title', 'AI Assistant Configuration')}
               </h3>
               <div className="flex items-center gap-1.5 text-xs text-emerald-500 font-medium">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                {t('ai_active', 'Đang hoạt động')}
+                {t('ai_active', 'AI Active')}
               </div>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded-lg text-textColor/50 hover:text-textColor hover:bg-boxHover transition-all"
           >
@@ -1017,7 +1038,7 @@ export const AiConfigModal: FC<{
             </label>
             {config?.maskedKey && (
               <div className="mb-2 px-3 py-1.5 rounded-lg bg-newBgColorInner border border-newTableBorder text-xs font-mono text-textColor/80 flex items-center justify-between">
-                <span>{t('current_key', 'Khóa hiện tại')}:</span>
+                <span>{t('current_key', 'Current Key')}:</span>
                 <span className="font-bold text-[#612BD3]">
                   {config.maskedKey}
                 </span>
@@ -1030,7 +1051,7 @@ export const AiConfigModal: FC<{
                 onChange={(e) => setApiKey(e.target.value)}
                 placeholder={t(
                   'api_key_edit_placeholder',
-                  'Nhập khóa mới nếu muốn thay đổi (bỏ trống để giữ khóa cũ)'
+                  'Enter new key to change (leave blank to keep existing)'
                 )}
                 className="w-full bg-newBgColorInner border border-newTableBorder rounded-lg px-3.5 py-2.5 text-xs text-textColor placeholder:text-textColor/40 focus:outline-none focus:border-[#612BD3] pr-10 font-mono"
               />
@@ -1081,7 +1102,7 @@ export const AiConfigModal: FC<{
           {/* Model */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-textColor/70 mb-1.5">
-              {t('model_label', 'Mô hình AI (Model)')}
+              {t('model_label', 'AI Model')}
             </label>
             <input
               type="text"
@@ -1112,7 +1133,7 @@ export const AiConfigModal: FC<{
           {/* Base URL */}
           <div>
             <label className="block text-xs font-semibold uppercase tracking-wider text-textColor/70 mb-1.5">
-              {t('base_url_label', 'API Base URL (Tùy chọn)')}
+              {t('base_url_label', 'API Base URL (Optional)')}
             </label>
             <input
               type="text"
@@ -1138,8 +1159,8 @@ export const AiConfigModal: FC<{
               className="text-xs text-red-500 hover:text-red-600 hover:bg-red-500/10 px-3 py-2 rounded-lg transition-all border border-red-500/20 cursor-pointer"
             >
               {isDeleting
-                ? t('deleting', 'Đang gỡ...')
-                : t('remove_ai_config', 'Gỡ cấu hình AI')}
+                ? t('deleting', 'Removing...')
+                : t('remove_ai_config', 'Remove AI Key')}
             </button>
             <div className="flex items-center gap-2">
               <button
@@ -1147,7 +1168,7 @@ export const AiConfigModal: FC<{
                 onClick={onClose}
                 className="text-xs px-3.5 py-2 rounded-lg border border-newTableBorder hover:bg-boxHover transition-all text-textColor cursor-pointer"
               >
-                {t('cancel', 'Hủy')}
+                {t('cancel', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1156,8 +1177,8 @@ export const AiConfigModal: FC<{
                 className="text-xs px-4 py-2 rounded-lg bg-[#612BD3] hover:bg-[#5022B8] text-white font-medium transition-all shadow-md cursor-pointer disabled:opacity-50"
               >
                 {isSaving
-                  ? t('saving', 'Đang lưu...')
-                  : t('save_changes', 'Lưu thay đổi')}
+                  ? t('saving', 'Saving...')
+                  : t('save_changes', 'Save Changes')}
               </button>
             </div>
           </div>
@@ -1241,7 +1262,7 @@ export const AiAssistantSettingsCard: FC = () => {
     e?.stopPropagation?.();
     if (!config?.isConfigured && authStrategy !== 'no_auth' && !apiKey.trim()) {
       toaster.show(
-        t('ai_api_key_required', 'Vui lòng nhập API Key để kích hoạt AI'),
+        t('ai_api_key_required', 'Please provide an API Key to activate AI'),
         'warning'
       );
       return;
@@ -1272,18 +1293,18 @@ export const AiAssistantSettingsCard: FC = () => {
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson?.message || 'Không thể lưu cấu hình AI');
+        throw new Error(errJson?.message || t('ai_save_failed', 'Failed to save AI configuration'));
       }
 
       await mutate();
       setApiKey('');
       toaster.show(
-        t('ai_saved_success', 'Đã lưu và kích hoạt trợ lý AI thành công!'),
+        t('ai_saved_success', 'AI Assistant configured and activated successfully!'),
         'success'
       );
     } catch (err: any) {
       toaster.show(
-        err?.message || t('ai_save_failed', 'Lỗi khi lưu cấu hình AI'),
+        err?.message || t('ai_save_failed', 'Failed to save AI configuration'),
         'warning'
       );
     } finally {
@@ -1296,7 +1317,7 @@ export const AiAssistantSettingsCard: FC = () => {
       !confirm(
         t(
           'ai_delete_confirm',
-          'Bạn có chắc chắn muốn gỡ cấu hình AI? Trợ lý AI sẽ ngừng hoạt động cho đến khi được cấu hình lại.'
+          'Are you sure you want to remove the AI configuration? The AI assistant will stop working until reconfigured.'
         )
       )
     ) {
@@ -1310,14 +1331,14 @@ export const AiAssistantSettingsCard: FC = () => {
       });
 
       if (!res.ok) {
-        throw new Error('Không thể gỡ cấu hình AI');
+        throw new Error(t('ai_remove_failed', 'Failed to remove AI configuration'));
       }
 
       await mutate();
       setApiKey('');
-      toaster.show(t('ai_deleted_success', 'Đã gỡ cấu hình AI!'), 'success');
+      toaster.show(t('ai_deleted_success', 'AI configuration removed!'), 'success');
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi khi gỡ cấu hình', 'warning');
+      toaster.show(err?.message || t('ai_remove_failed', 'Failed to remove AI configuration'), 'warning');
     } finally {
       setIsDeleting(false);
     }
@@ -1346,24 +1367,24 @@ export const AiAssistantSettingsCard: FC = () => {
           <div>
             <div className="text-[15px] font-[600] flex items-center gap-[8px]">
               <span>
-                {t('ai_assistant_setup_title', 'Cấu hình Trợ lý AI (Postiz Copilot)')}
+                {t('ai_assistant_setup_title', 'Configure AI Assistant (Postiz Copilot)')}
               </span>
               {config?.isConfigured ? (
                 <span className="inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                   <span className="w-[6px] h-[6px] rounded-full bg-emerald-500 inline-block animate-pulse" />
-                  {t('ai_active', 'Đang hoạt động')}
+                  {t('ai_active', 'AI Active')}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-medium bg-btnSimple text-customColor18 border border-newBorder">
                   <span className="w-[6px] h-[6px] rounded-full bg-customColor18 inline-block" />
-                  {t('not_configured', 'Chưa cấu hình')}
+                  {t('not_configured', 'Not configured')}
                 </span>
               )}
             </div>
             <div className="text-[13px] text-customColor18 mt-[2px]">
               {t(
                 'ai_assistant_setup_desc',
-                'Khai báo API Key của OpenAI hoặc nhà cung cấp AI tương thích ngay tại đây mà không cần sửa tệp cấu hình máy chủ.'
+                'Configure your OpenAI API key or compatible AI provider directly here without modifying server configuration files.'
               )}
             </div>
           </div>
@@ -1377,7 +1398,7 @@ export const AiAssistantSettingsCard: FC = () => {
               rel="noopener noreferrer"
               className="text-[12px] text-[#612BD3] dark:text-customColor11 hover:underline flex items-center gap-[4px] font-medium"
             >
-              <span>{t('get_api_key_link', 'Lấy API Key')}</span>
+              <span>{t('get_api_key_link', 'Get API Key')}</span>
               <span>↗</span>
             </a>
           )}
@@ -1388,7 +1409,7 @@ export const AiAssistantSettingsCard: FC = () => {
       <div className="p-[20px] mobile:p-[14px]">
         {isLoading ? (
           <div className="flex items-center justify-center p-[30px] text-customColor18 text-[13px]">
-            {t('loading', 'Đang tải...')}
+            {t('loading', 'Loading')}
           </div>
         ) : !config?.isAdmin ? (
           <div className="p-[16px] rounded-[8px] bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-[13px] flex items-center gap-[10px]">
@@ -1407,8 +1428,8 @@ export const AiAssistantSettingsCard: FC = () => {
             </svg>
             <span>
               {t(
-                'ai_assistant_admin_only',
-                'Chỉ Quản trị viên (Admin) mới có quyền thiết lập cấu hình AI.'
+                'ai_admin_only_short',
+                'Only Administrators (Admin) have permission to configure AI settings.'
               )}
             </span>
           </div>
@@ -1434,7 +1455,7 @@ export const AiAssistantSettingsCard: FC = () => {
                     )}
                   >
                     <span>{cat.icon}</span>
-                    <span>{cat.label}</span>
+                    <span>{t(`ai_cat_${cat.id}`, cat.label)}</span>
                   </button>
                 ))}
               </div>
@@ -1454,7 +1475,7 @@ export const AiAssistantSettingsCard: FC = () => {
                     )}
                   >
                     <div className="font-semibold text-[12px] flex items-center justify-between">
-                      <span>{preset.name}</span>
+                      <span>{preset.nameKey ? t(preset.nameKey, preset.name) : preset.name}</span>
                       {preset.authStrategy === 'no_auth' && (
                         <span className="text-[10px] bg-emerald-500/10 text-emerald-600 px-[5px] py-[1px] rounded font-mono">
                           Local
@@ -1462,7 +1483,7 @@ export const AiAssistantSettingsCard: FC = () => {
                       )}
                     </div>
                     <div className="text-[11px] text-customColor18 truncate mt-[4px]">
-                      {preset.description}
+                      {t(`ai_preset_${preset.id}_desc`, preset.description)}
                     </div>
                   </button>
                 ))}
@@ -1474,7 +1495,7 @@ export const AiAssistantSettingsCard: FC = () => {
               <div className="p-[12px] bg-emerald-500/10 border border-emerald-500/20 rounded-[8px] text-[12px] text-emerald-600 dark:text-emerald-400 flex items-start gap-[8px]">
                 <span className="text-base">💡</span>
                 <div>
-                  <span className="font-semibold">Mô hình cục bộ (Local AI):</span> Không cần API key. Đảm bảo bạn đã khởi động máy chủ (ví dụ: <code className="font-mono bg-emerald-500/20 px-1 rounded">ollama serve</code> hoặc LM Studio) tại Base URL bên dưới.
+                  <span className="font-semibold">{t('ai_local_model_title', 'Local AI Model:')}</span>{' '}{t('ai_local_model_body', 'No API key required. Ensure your local server (e.g. ollama serve or LM Studio) is running at the Base URL below.')}
                 </div>
               </div>
             ) : (
@@ -1486,7 +1507,7 @@ export const AiAssistantSettingsCard: FC = () => {
                   </label>
                   {config?.maskedKey && (
                     <span className="text-[11px] font-mono text-textColor/70 flex items-center gap-[6px] bg-newBgColorInner px-[8px] py-[2px] rounded border border-newBorder">
-                      <span>{t('current_key', 'Khóa hiện tại')}:</span>
+                      <span>{t('current_key', 'Current Key')}:</span>
                       <span className="font-bold text-[#612BD3] dark:text-[#a580ff]">
                         {config.maskedKey}
                       </span>
@@ -1508,9 +1529,11 @@ export const AiAssistantSettingsCard: FC = () => {
                       config?.isConfigured
                         ? t(
                             'api_key_edit_placeholder',
-                            'Nhập khóa mới nếu muốn thay đổi (bỏ trống để giữ khóa cũ)'
+                            'Enter new key to change (leave blank to keep existing)'
                           )
-                        : currentPreset.placeholderKey
+                        : currentPreset.placeholderKeyI18n
+                          ? t(currentPreset.placeholderKeyI18n, currentPreset.placeholderKey)
+                          : currentPreset.placeholderKey
                     }
                     className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] pr-[40px] font-mono transition-colors"
                   />
@@ -1560,7 +1583,7 @@ export const AiAssistantSettingsCard: FC = () => {
                 <span className="text-[11px] text-customColor18">
                   {t(
                     'api_key_stored_securely',
-                    'Khóa API được mã hóa an toàn trong cơ sở dữ liệu và chỉ kích hoạt tại máy chủ của bạn.'
+                    'API keys are securely encrypted in the database and only decrypted at runtime.'
                   )}
                 </span>
               </div>
@@ -1569,7 +1592,7 @@ export const AiAssistantSettingsCard: FC = () => {
             {/* Model Name Field */}
             <div className="flex flex-col gap-[6px]">
               <label className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
-                {t('model_label', 'Mô hình AI (Model)')}
+                {t('model_label', 'AI Model')}
               </label>
               <input
                 type="text"
@@ -1608,7 +1631,7 @@ export const AiAssistantSettingsCard: FC = () => {
             {/* Base URL Field */}
             <div className="flex flex-col gap-[6px]">
               <label className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
-                {t('base_url_label', 'API Base URL (Tùy chọn)')}
+                {t('base_url_label', 'API Base URL (Optional)')}
               </label>
               <input
                 type="text"
@@ -1620,13 +1643,13 @@ export const AiAssistantSettingsCard: FC = () => {
                     handleSave(e);
                   }
                 }}
-                placeholder="https://api.openai.com/v1 (để trống nếu dùng OpenAI mặc định)"
+                placeholder={t('ai_base_url_placeholder', 'https://api.openai.com/v1 (leave empty for default OpenAI)')}
                 className="w-full bg-newBgColorInner border border-newBorder rounded-[8px] px-[14px] py-[8px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3] font-mono transition-colors"
               />
               <span className="text-[11px] text-customColor18">
                 {t(
                   'base_url_desc',
-                  'Hỗ trợ OpenRouter, DeepSeek, Ollama, vLLM hoặc Reverse Proxy tương thích với chuẩn OpenAI.'
+                  'Supports OpenRouter, DeepSeek, Ollama, vLLM, or any OpenAI-compatible reverse proxy.'
                 )}
               </span>
             </div>
@@ -1640,11 +1663,11 @@ export const AiAssistantSettingsCard: FC = () => {
             {/* Admin Note */}
             <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed">
               <span className="font-[600] text-textColor">
-                {t('ai_admin_note_title', 'Ghi chú vận hành: ')}
+                {t('ai_admin_note_title', 'Operational note: ')}
               </span>
               {t(
                 'ai_admin_note_body',
-                'API Key được mã hóa trước khi lưu và có hiệu lực ngay lập tức. Chế độ duyệt ở trên áp dụng cho chat tương tác tại /agents; tác vụ chạy nền (AI Routines) và Telegram Intake áp dụng chính sách đầu ra an toàn riêng (mặc định lưu Draft).'
+                'API Keys are encrypted before storage and take effect immediately. Approval Mode applies to interactive chat at /agents; background AI Routines and Telegram Intake enforce their own safe output policies (Draft by default).'
               )}
             </div>
 
@@ -1672,8 +1695,8 @@ export const AiAssistantSettingsCard: FC = () => {
                   </svg>
                   <span>
                     {isDeleting
-                      ? t('deleting', 'Đang gỡ...')
-                      : t('remove_ai_config', 'Gỡ cấu hình AI')}
+                      ? t('deleting', 'Removing...')
+                      : t('remove_ai_config', 'Remove AI Key')}
                   </span>
                 </button>
               ) : (
@@ -1690,7 +1713,7 @@ export const AiAssistantSettingsCard: FC = () => {
                   {isSaving ? (
                     <>
                       <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>{t('saving', 'Đang lưu...')}</span>
+                      <span>{t('saving', 'Saving...')}</span>
                     </>
                   ) : (
                     <>
@@ -1709,8 +1732,8 @@ export const AiAssistantSettingsCard: FC = () => {
                       </svg>
                       <span>
                         {config?.isConfigured
-                          ? t('save_changes', 'Lưu thay đổi')
-                          : t('save_and_activate_ai', 'Lưu & Kích hoạt Trợ lý AI')}
+                          ? t('save_changes', 'Save Changes')
+                          : t('save_and_activate_ai', 'Save & Activate AI Assistant')}
                       </span>
                     </>
                   )}

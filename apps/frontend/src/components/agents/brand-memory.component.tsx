@@ -57,32 +57,32 @@ const PRESET_TOPICS: Array<{
   {
     id: 'core',
     label: 'Core Brand',
-    desc: 'Thông tin cốt lõi luôn nạp đầu tiên khi chọn Brand này (tối đa 200 dòng / 16KB).',
-    template: `# Thông tin Thương hiệu\n- Tên thương hiệu:\n- Lĩnh vực / Sản phẩm chính:\n- Đối tượng khách hàng mục tiêu:\n\n# Giọng văn & Phong cách\n- Tông giọng (vd: chuyên nghiệp, gần gũi, thực chiến):\n- Xưng hô mặc định:\n- Độ dài & định dạng ưu tiên:\n\n# Quy tắc bắt buộc / Điều cần tránh\n- Không dùng từ ngữ phóng đại, cam kết ảo.\n- Luôn thêm CTA rõ ràng ở cuối bài.`,
+    desc: 'Core guidelines always loaded first for this Brand (max 200 lines / 16KB).',
+    template: `# Brand Overview\n- Brand name:\n- Industry / Core offering:\n- Target audience:\n\n# Voice & Style\n- Tone (e.g. authoritative, approachable, practical):\n- Default perspective:\n- Preferred length & formatting:\n\n# Mandatory Rules / Avoid\n- Avoid hype or unverified claims.\n- Always end with a clear CTA.`,
   },
   {
     id: 'products',
-    label: 'Sản phẩm / Dịch vụ',
-    desc: 'Danh sách sản phẩm, giá bán, USP, link landing page thuộc Brand này.',
-    template: `## Sản phẩm / Dịch vụ chủ lực\n1. Tên sản phẩm:\n   - Lợi ích nổi bật:\n   - Giá / Ưu đãi:\n   - Link:\n`,
+    label: 'Products / Services',
+    desc: 'Product list, pricing, USPs, and landing page URLs for this Brand.',
+    template: `## Key Products / Services\n1. Product name:\n   - Key benefit:\n   - Pricing / Offer:\n   - URL:\n`,
   },
   {
     id: 'tone',
-    label: 'Giọng văn & Mẫu câu',
-    desc: 'Ví dụ bài viết mẫu, hook ưa thích, cách mở bài và kết bài.',
-    template: `## Ví dụ Hook hiệu quả\n- ...\n\n## Từ khóa / Cách diễn đạt đặc trưng\n- ...\n`,
+    label: 'Voice & Examples',
+    desc: 'Sample posts, preferred hooks, openings, and closings.',
+    template: `## High-Performing Hooks\n- ...\n\n## Signature Phrases\n- ...\n`,
   },
   {
     id: 'hashtags',
     label: 'Hashtags & CTA',
-    desc: 'Bộ hashtag chuẩn theo từng kênh và lời kêu gọi hành động.',
-    template: `## Hashtag thương hiệu\n#BrandName\n\n## CTA mặc định\n- Inbox hoặc bình luận để được tư vấn chi tiết.\n`,
+    desc: 'Standard hashtag sets per channel and calls-to-action.',
+    template: `## Brand Hashtags\n#BrandName\n\n## Default CTA\n- Message or comment for details.\n`,
   },
   {
     id: 'competitors',
-    label: 'Đối thủ & Tham chiếu',
-    desc: 'Ghi chú định vị khác biệt so với đối thủ hoặc nguồn tham khảo.',
-    template: `## Điểm khác biệt cạnh tranh\n- ...\n`,
+    label: 'Competitors & References',
+    desc: 'Positioning notes against competitors or reference sources.',
+    template: `## Competitive Differentiation\n- ...\n`,
   },
 ];
 
@@ -242,7 +242,7 @@ export const BrandMemorySettingsCard: FC<{
     const name = newBrandName.trim();
     if (!name) {
       toaster.show(
-        t('brand_name_required', 'Vui lòng nhập tên Brand Profile.'),
+        t('brand_name_required', 'Please enter a Brand Profile name.'),
         'warning'
       );
       return;
@@ -256,7 +256,7 @@ export const BrandMemorySettingsCard: FC<{
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.message || 'Không thể tạo Brand Profile');
+        throw new Error(err?.message || t('brand_create_failed', 'Could not create Brand Profile'));
       }
       const created = await res.json();
       await mutate();
@@ -267,11 +267,11 @@ export const BrandMemorySettingsCard: FC<{
       setNewBrandName('');
       setShowNewBrand(false);
       toaster.show(
-        t('brand_created', `Đã tạo Brand "${name}".`),
+        t('brand_created', { defaultValue: 'Created Brand "{{name}}".', name }),
         'success'
       );
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi khi tạo Brand', 'warning');
+      toaster.show(err?.message || t('brand_create_failed', 'Could not create Brand Profile'), 'warning');
     } finally {
       setIsCreatingBrand(false);
     }
@@ -291,13 +291,13 @@ export const BrandMemorySettingsCard: FC<{
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.message || 'Không thể cập nhật Brand');
+        throw new Error(err?.message || t('brand_update_failed', 'Could not update Brand'));
       }
       await mutate();
       setIsRenamingBrand(false);
-      toaster.show(t('brand_updated', 'Đã cập nhật Brand Profile.'), 'success');
+      toaster.show(t('brand_updated', 'Updated Brand Profile.'), 'success');
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi cập nhật Brand', 'warning');
+      toaster.show(err?.message || t('brand_update_failed', 'Could not update Brand'), 'warning');
     } finally {
       setIsSavingBrandMeta(false);
     }
@@ -317,10 +317,10 @@ export const BrandMemorySettingsCard: FC<{
   const handleDeleteBrand = async () => {
     if (!activeBrand) return;
     const ok = await deleteDialog(
-      t(
-        'brand_delete_confirm',
-        `Xóa Brand "${activeBrand.name}" và toàn bộ chủ đề bên trong?`
-      )
+      t('brand_delete_confirm', {
+        defaultValue: 'Delete Brand "{{name}}" and all topics inside it?',
+        name: activeBrand.name,
+      })
     );
     if (!ok) return;
 
@@ -330,16 +330,16 @@ export const BrandMemorySettingsCard: FC<{
         method: 'DELETE',
       });
       if (!res.ok) {
-        throw new Error('Không thể xóa Brand');
+        throw new Error(t('brand_delete_failed', 'Could not delete Brand'));
       }
       setSelectedBrandId('');
       await mutate();
       toaster.show(
-        t('brand_deleted', `Đã xóa Brand "${activeBrand.name}".`),
+        t('brand_deleted', { defaultValue: 'Deleted Brand "{{name}}".', name: activeBrand.name }),
         'success'
       );
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi khi xóa Brand', 'warning');
+      toaster.show(err?.message || t('brand_delete_failed', 'Could not delete Brand'), 'warning');
     } finally {
       setIsSavingBrandMeta(false);
     }
@@ -347,7 +347,7 @@ export const BrandMemorySettingsCard: FC<{
 
   const getTopicDisplayLabel = (topicId: string) => {
     const preset = TOPIC_LABEL_MAP.get(topicId);
-    if (preset) return preset.label;
+    if (preset) return t(`brand_topic_${preset.id}_label`, preset.label);
     const savedTitle = activeBrand?.memories?.find(
       (m) => m.topic === topicId
     )?.title;
@@ -365,7 +365,7 @@ export const BrandMemorySettingsCard: FC<{
       toaster.show(
         t(
           'brand_memory_invalid_topic',
-          'Tên chủ đề con không hợp lệ (cần ít nhất 1 chữ cái hoặc số).'
+          'Invalid topic name (requires at least one letter or digit).'
         ),
         'warning'
       );
@@ -391,12 +391,14 @@ export const BrandMemorySettingsCard: FC<{
     if (!activeBrand) return;
     if (stats.overLimit) {
       toaster.show(
-        t(
-          'brand_memory_over_limit',
-          `Nội dung vượt quá giới hạn (${stats.lines}/${limits.maxLines} dòng, ${(
-            stats.bytes / 1024
-          ).toFixed(1)}/${(limits.maxBytes / 1024).toFixed(0)} KB).`
-        ),
+        t('brand_memory_over_limit', {
+          defaultValue:
+            'Content exceeds limit ({{lines}}/{{maxLines}} lines, {{kb}}/{{maxKb}} KB).',
+          lines: stats.lines,
+          maxLines: limits.maxLines,
+          kb: (stats.bytes / 1024).toFixed(1),
+          maxKb: (limits.maxBytes / 1024).toFixed(0),
+        }),
         'warning'
       );
       return;
@@ -426,7 +428,7 @@ export const BrandMemorySettingsCard: FC<{
 
       if (!res.ok) {
         const errJson = await res.json().catch(() => ({}));
-        throw new Error(errJson?.message || 'Không thể lưu nội dung');
+        throw new Error(errJson?.message || t('brand_save_failed', 'Could not save content'));
       }
 
       const result = await res.json();
@@ -439,21 +441,22 @@ export const BrandMemorySettingsCard: FC<{
         toaster.show(
           t(
             'brand_memory_saved_redacted',
-            'Đã lưu! Một số chuỗi giống API Key/Secret đã được tự động che («redacted»).'
+            'Saved! Secret-like strings were automatically redacted («redacted»).'
           ),
           'warning'
         );
       } else {
         toaster.show(
-          t(
-            'brand_memory_saved',
-            `Đã lưu [${activeBrand.name} → ${displayLabel}] thành công!`
-          ),
+          t('brand_memory_saved', {
+            defaultValue: 'Saved [{{brand}} → {{topic}}] successfully!',
+            brand: activeBrand.name,
+            topic: displayLabel,
+          }),
           'success'
         );
       }
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi khi lưu Brand Memory', 'warning');
+      toaster.show(err?.message || t('brand_save_failed', 'Could not save content'), 'warning');
     } finally {
       setIsSavingTopic(false);
     }
@@ -463,10 +466,11 @@ export const BrandMemorySettingsCard: FC<{
     if (!activeBrand) return;
     const displayLabel = getTopicDisplayLabel(activeTopic);
     const ok = await deleteDialog(
-      t(
-        'brand_memory_delete_confirm',
-        `Xóa nội dung chủ đề "${displayLabel}" trong Brand "${activeBrand.name}"?`
-      )
+      t('brand_memory_delete_confirm', {
+        defaultValue: 'Delete topic "{{topic}}" inside Brand "{{brand}}"?',
+        topic: displayLabel,
+        brand: activeBrand.name,
+      })
     );
     if (!ok) return;
 
@@ -479,7 +483,7 @@ export const BrandMemorySettingsCard: FC<{
         { method: 'DELETE' }
       );
       if (!res.ok) {
-        throw new Error('Không thể xóa chủ đề');
+        throw new Error(t('brand_delete_topic_failed', 'Could not delete topic'));
       }
       await mutate();
       setContent('');
@@ -492,11 +496,11 @@ export const BrandMemorySettingsCard: FC<{
         setActiveTopic('core');
       }
       toaster.show(
-        t('brand_memory_deleted', `Đã xóa chủ đề "${displayLabel}".`),
+        t('brand_memory_deleted', { defaultValue: 'Deleted topic "{{topic}}".', topic: displayLabel }),
         'success'
       );
     } catch (err: any) {
-      toaster.show(err?.message || 'Lỗi khi xóa chủ đề', 'warning');
+      toaster.show(err?.message || t('brand_delete_topic_failed', 'Could not delete topic'), 'warning');
     } finally {
       setIsDeletingTopic(false);
     }
@@ -531,16 +535,16 @@ export const BrandMemorySettingsCard: FC<{
             <div>
               <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
                 <span>
-                  {t('brand_memory_title', 'Hồ sơ Thương hiệu (Brand Memory)')}
+                  {t('brand_memory_title', 'Brand Profiles (Brand Memory)')}
                 </span>
                 <span className="inline-flex items-center gap-[4px] px-[8px] py-[2px] rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                  {t('brand_memory_secret_guard', 'Tự động lọc Secret')}
+                  {t('brand_memory_secret_guard', 'Auto Secret Redaction')}
                 </span>
               </div>
               <div className="text-[13px] text-customColor18 mt-[2px]">
                 {t(
                   'brand_memory_desc_v2',
-                  'Tạo nhiều hồ sơ Brand riêng biệt (mỗi Brand gồm Core Brand, Sản phẩm, Giọng văn, Hashtags...) và gắn với từng kênh đăng.'
+                  'Create separate Brand Profiles (each with Core Brand, Products, Tone, Hashtags...) and bind them to posting channels.'
                 )}
               </div>
             </div>
@@ -559,7 +563,7 @@ export const BrandMemorySettingsCard: FC<{
         <div className="flex flex-col gap-[10px] p-[12px] rounded-[10px] bg-newBgColorInner border border-newBorder">
           <div className="flex items-center justify-between gap-[8px] flex-wrap">
             <span className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
-              {t('brand_profiles', '1. Chọn Hồ sơ Brand')}
+              {t('brand_profiles', '1. Select Brand Profile')}
             </span>
             <button
               type="button"
@@ -567,8 +571,8 @@ export const BrandMemorySettingsCard: FC<{
               className="text-[12px] font-[600] text-[#612BD3] hover:underline cursor-pointer"
             >
               {showNewBrand
-                ? t('cancel', 'Đóng')
-                : t('create_brand_profile', '+ Tạo Brand mới')}
+                ? t('cancel', 'Cancel')
+                : t('create_brand_profile', '+ New Brand')}
             </button>
           </div>
 
@@ -585,7 +589,7 @@ export const BrandMemorySettingsCard: FC<{
                     handleCreateBrand();
                   }
                 }}
-                placeholder="Tên thương hiệu / dự án (vd: sapnhap.org, Brand B...)"
+                placeholder={t('brand_name_placeholder', 'Brand or project name (e.g. Acme Corp, Brand B...)')}
                 className="flex-1 bg-newBgColor border border-newBorder rounded-[8px] px-[12px] py-[7px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3]"
               />
               <button
@@ -594,7 +598,7 @@ export const BrandMemorySettingsCard: FC<{
                 onClick={handleCreateBrand}
                 className="px-[14px] h-[34px] rounded-[8px] bg-[#612BD3] text-white text-[12px] font-[600] cursor-pointer disabled:opacity-50"
               >
-                {isCreatingBrand ? '...' : t('create', 'Tạo Brand')}
+                {isCreatingBrand ? '...' : t('create', 'Create')}
               </button>
             </div>
           )}
@@ -630,7 +634,7 @@ export const BrandMemorySettingsCard: FC<{
                           : 'bg-emerald-500/15 text-emerald-500'
                       )}
                     >
-                      Mặc định
+                      {t('brand_default_badge', 'Default')}
                     </span>
                   )}
                   <span
@@ -676,14 +680,14 @@ export const BrandMemorySettingsCard: FC<{
                       }
                       className="px-[10px] h-[28px] rounded-[6px] bg-[#612BD3] text-white text-[12px] font-[600] cursor-pointer"
                     >
-                      Lưu
+                      {t('save_btn', 'Save')}
                     </button>
                     <button
                       type="button"
                       onClick={() => setIsRenamingBrand(false)}
                       className="px-[8px] h-[28px] rounded-[6px] bg-btnSimple text-customColor18 text-[12px] cursor-pointer"
                     >
-                      Hủy
+                      {t('cancel', 'Cancel')}
                     </button>
                   </div>
                 ) : (
@@ -702,7 +706,7 @@ export const BrandMemorySettingsCard: FC<{
                       }}
                       className="text-[#612BD3] hover:underline font-medium cursor-pointer"
                     >
-                      Đổi tên
+                      {t('brand_rename', 'Rename')}
                     </button>
                   </div>
                 )}
@@ -715,7 +719,7 @@ export const BrandMemorySettingsCard: FC<{
                       onClick={() => handleUpdateBrandMeta({ isDefault: true })}
                       className="px-[10px] h-[28px] rounded-[6px] bg-btnSimple hover:bg-boxHover text-textColor text-[12px] font-[500] border border-newBorder cursor-pointer"
                     >
-                      Đặt làm mặc định
+                      {t('brand_set_default', 'Set as Default')}
                     </button>
                   )}
                   {brands.length > 1 && (
@@ -725,7 +729,7 @@ export const BrandMemorySettingsCard: FC<{
                       onClick={handleDeleteBrand}
                       className="px-[10px] h-[28px] rounded-[6px] bg-red-500/10 hover:bg-red-500/20 text-red-500 text-[12px] font-[500] border border-red-500/20 cursor-pointer"
                     >
-                      Xóa Brand
+                      {t('brand_delete_btn', 'Delete Brand')}
                     </button>
                   )}
                 </div>
@@ -737,7 +741,7 @@ export const BrandMemorySettingsCard: FC<{
                   <span className="text-[11px] text-customColor18">
                     {t(
                       'brand_channel_binding',
-                      'Kênh áp dụng tự động (tùy chọn — khi chọn kênh ở /agents sẽ tự nạp Brand này):'
+                      'Auto-apply channels (optional — selecting a channel in /agents loads this Brand automatically):'
                     )}
                   </span>
                   <div className="flex flex-wrap gap-[6px]">
@@ -777,7 +781,7 @@ export const BrandMemorySettingsCard: FC<{
         <div className="flex flex-col gap-[8px]">
           <div className="flex items-center justify-between gap-[8px] flex-wrap">
             <span className="text-[12px] font-[600] uppercase tracking-wider text-customColor18">
-              {t('brand_memory_topics', `2. Chủ đề bên trong "${activeBrand?.name || '...'}"`)}
+              {t('brand_memory_topics', { defaultValue: '2. Topics inside "{{name}}"', name: activeBrand?.name || '...' })}
             </span>
             <button
               type="button"
@@ -785,8 +789,8 @@ export const BrandMemorySettingsCard: FC<{
               className="text-[12px] font-[600] text-[#612BD3] hover:underline cursor-pointer"
             >
               {showNewTopicInput
-                ? t('cancel', 'Đóng')
-                : t('add_custom_topic', '+ Thêm chủ đề con')}
+                ? t('cancel', 'Cancel')
+                : t('add_custom_topic', '+ Add Custom Topic')}
             </button>
           </div>
 
@@ -803,7 +807,7 @@ export const BrandMemorySettingsCard: FC<{
                     handleCreateTopic();
                   }
                 }}
-                placeholder="vd: Nguồn quy định nhà nước, Bảng giá..."
+                placeholder={t('topic_name_placeholder', 'e.g. Legal References, Pricing Table...')}
                 className="flex-1 bg-newBgColorInner border border-newBorder rounded-[8px] px-[12px] py-[7px] text-[13px] text-textColor placeholder:text-customColor18 focus:outline-none focus:border-[#612BD3]"
               />
               <button
@@ -811,7 +815,7 @@ export const BrandMemorySettingsCard: FC<{
                 onClick={handleCreateTopic}
                 className="px-[14px] h-[34px] rounded-[8px] bg-[#612BD3] text-white text-[12px] font-[600] cursor-pointer"
               >
-                {t('create', 'Tạo')}
+                {t('create', 'Create')}
               </button>
             </div>
           )}
@@ -864,16 +868,26 @@ export const BrandMemorySettingsCard: FC<{
         {/* Topic description + Template helper */}
         <div className="flex items-center justify-between gap-[8px] flex-wrap text-[12px] text-customColor18">
           <span>
-            {topicMeta?.desc ||
-              `Chủ đề con "${getTopicDisplayLabel(activeTopic)}" thuộc Brand "${activeBrand?.name || ''}".`}
+            {topicMeta
+              ? t(`brand_topic_${topicMeta.id}_desc`, topicMeta.desc)
+              : t('brand_custom_topic_desc', {
+                  defaultValue:
+                    'Custom topic "{{topic}}" under Brand "{{brand}}".',
+                  topic: getTopicDisplayLabel(activeTopic),
+                  brand: activeBrand?.name || '',
+                })}
           </span>
           {!content.trim() && topicMeta?.template && (
             <button
               type="button"
-              onClick={() => setContent(topicMeta.template)}
+              onClick={() =>
+                setContent(
+                  t(`brand_topic_${topicMeta.id}_tpl`, topicMeta.template)
+                )
+              }
               className="text-[12px] font-[600] text-[#612BD3] hover:underline cursor-pointer shrink-0"
             >
-              {t('insert_template', 'Điền mẫu gợi ý')}
+              {t('insert_template', 'Insert template')}
             </button>
           )}
         </div>
@@ -881,7 +895,7 @@ export const BrandMemorySettingsCard: FC<{
         {/* Editor */}
         {isLoading ? (
           <div className="h-[220px] flex items-center justify-center border border-newBorder rounded-[8px] bg-newBgColorInner text-[13px] text-customColor18">
-            {t('loading', 'Đang tải...')}
+            {t('loading', 'Loading')}
           </div>
         ) : (
           <div className="flex flex-col gap-[6px]">
@@ -890,8 +904,12 @@ export const BrandMemorySettingsCard: FC<{
               onChange={(e) => setContent(e.target.value)}
               rows={10}
               placeholder={
-                topicMeta?.template ||
-                'Nhập thông tin thương hiệu bằng Markdown...'
+                topicMeta?.template
+                  ? t(`brand_topic_${topicMeta.id}_tpl`, topicMeta.template)
+                  : t(
+                      'brand_editor_placeholder',
+                      'Enter brand guidelines in Markdown...'
+                    )
               }
               className={clsx(
                 'w-full bg-newBgColorInner border rounded-[8px] p-[14px] text-[13px] text-textColor placeholder:text-customColor18/60 focus:outline-none font-mono leading-[1.6] resize-y min-h-[200px]',
@@ -904,7 +922,7 @@ export const BrandMemorySettingsCard: FC<{
               <span className="text-customColor18">
                 {t(
                   'brand_memory_redaction_note',
-                  'Mọi API Key / Password / Token (sk-..., AIza..., Bearer ...) đều tự động chuyển thành «redacted».'
+                  'API Keys, passwords, and tokens (sk-..., AIza..., Bearer ...) are automatically replaced with «redacted».'
                 )}
               </span>
               <span
@@ -913,7 +931,11 @@ export const BrandMemorySettingsCard: FC<{
                   stats.overLimit ? 'text-red-500 font-semibold' : 'text-customColor18'
                 )}
               >
-                {stats.lines}/{limits.maxLines} dòng · {(stats.bytes / 1024).toFixed(1)}/
+                {t('brand_stats_lines', {
+                  defaultValue: '{{lines}}/{{maxLines}} lines',
+                  lines: stats.lines,
+                  maxLines: limits.maxLines,
+                })}{' '}· {(stats.bytes / 1024).toFixed(1)}/
                 {(limits.maxBytes / 1024).toFixed(0)} KB
               </span>
             </div>
@@ -930,8 +952,8 @@ export const BrandMemorySettingsCard: FC<{
               className="px-[14px] h-[36px] bg-red-500/10 text-red-500 hover:bg-red-500/20 border border-red-500/20 transition-colors rounded-[8px] text-[13px] font-[600] cursor-pointer disabled:opacity-50"
             >
               {isDeletingTopic
-                ? t('deleting', 'Đang xóa...')
-                : t('delete_topic', 'Xóa chủ đề này')}
+                ? t('deleting', 'Removing...')
+                : t('delete_topic', 'Delete topic')}
             </button>
           ) : (
             <div />
@@ -946,11 +968,14 @@ export const BrandMemorySettingsCard: FC<{
             {isSavingTopic ? (
               <>
                 <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                <span>{t('saving', 'Đang lưu...')}</span>
+                <span>{t('saving', 'Saving...')}</span>
               </>
             ) : (
               <span>
-                {t('save_brand_memory', `Lưu ${activeTopic}`)}
+                {t('save_brand_memory', {
+                  defaultValue: 'Save {{topic}}',
+                  topic: getTopicDisplayLabel(activeTopic),
+                })}
               </span>
             )}
           </button>
@@ -990,12 +1015,12 @@ export const BrandMemoryModal: FC<{
             </div>
             <div>
               <h3 className="font-semibold text-base text-textColor">
-                {t('brand_memory_title', 'Hồ sơ Thương hiệu (Brand Memory)')}
+                {t('brand_memory_title', 'Brand Profiles (Brand Memory)')}
               </h3>
               <p className="text-xs text-textColor/60">
                 {t(
                   'brand_memory_modal_desc',
-                  'Quản lý nhiều hồ sơ Brand và các chủ đề (Core Brand, Sản phẩm, Giọng văn, Hashtags...).'
+                  'Manage multiple Brand Profiles and their topics (Core Brand, Products, Tone, Hashtags...).'
                 )}
               </p>
             </div>

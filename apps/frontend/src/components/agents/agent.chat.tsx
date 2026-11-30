@@ -203,16 +203,22 @@ export const AgentChat: FC = () => {
                 {aiConfig?.model || 'gpt-4.1'}
               </span>
               <span
-                title={
-                  APPROVAL_MODE_OPTIONS.find(
+                title={(() => {
+                  const opt = APPROVAL_MODE_OPTIONS.find(
                     (o) => o.id === (aiConfig?.approvalMode || 'ask')
-                  )?.desc
-                }
+                  );
+                  return opt ? t(opt.descKey, opt.desc) : '';
+                })()}
                 className="text-[11px] font-medium px-2 py-0.5 rounded-full border border-newTableBorder bg-newBgColor text-textColor/80"
               >
-                {APPROVAL_MODE_OPTIONS.find(
-                  (o) => o.id === (aiConfig?.approvalMode || 'ask')
-                )?.shortLabel || 'Hỏi duyệt'}
+                {(() => {
+                  const opt = APPROVAL_MODE_OPTIONS.find(
+                    (o) => o.id === (aiConfig?.approvalMode || 'ask')
+                  );
+                  return opt
+                    ? t(opt.shortLabelKey, opt.shortLabel)
+                    : t('ai_approval_ask_short', 'Ask approval');
+                })()}
               </span>
               <WorkflowStageBadge />
             </div>
@@ -223,14 +229,21 @@ export const AgentChat: FC = () => {
                   value={brandMode}
                   onChange={(e) => setBrandMode(e.target.value)}
                   className="bg-transparent text-textColor font-semibold focus:outline-none cursor-pointer max-w-[180px]"
-                  title={t('select_brand_memory', 'Chọn Brand Memory áp dụng cho cuộc chat')}
+                  title={t(
+                    'select_brand_memory',
+                    'Select Brand Memory profile for this conversation'
+                  )}
                 >
                   <option value="auto" className="bg-newBgColor text-textColor">
                     {autoMatchedBrand
-                      ? `Tự động (${autoMatchedBrand.brand.name}${
-                          autoMatchedBrand.byChannel ? ' · theo kênh' : ''
-                        })`
-                      : 'Tự động (theo kênh / mặc định)'}
+                      ? t('brand_auto_matched', {
+                          defaultValue: 'Auto ({{name}}{{suffix}})',
+                          name: autoMatchedBrand.brand.name,
+                          suffix: autoMatchedBrand.byChannel
+                            ? t('brand_auto_by_channel', ' · by channel')
+                            : '',
+                        })
+                      : t('brand_auto_fallback', 'Auto (by channel / default)')}
                   </option>
                   {brands.map((b) => (
                     <option
@@ -242,7 +255,7 @@ export const AgentChat: FC = () => {
                     </option>
                   ))}
                   <option value="none" className="bg-newBgColor text-textColor">
-                    Không dùng Brand Memory
+                    {t('brand_none_option', 'Do not use Brand Memory')}
                   </option>
                 </select>
               </div>

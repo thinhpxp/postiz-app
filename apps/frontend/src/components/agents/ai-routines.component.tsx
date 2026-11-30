@@ -79,32 +79,44 @@ interface IntegrationItem {
 }
 
 const WEEKDAY_OPTIONS = [
-  { value: 1, label: 'T2' },
-  { value: 2, label: 'T3' },
-  { value: 3, label: 'T4' },
-  { value: 4, label: 'T5' },
-  { value: 5, label: 'T6' },
-  { value: 6, label: 'T7' },
-  { value: 0, label: 'CN' },
+  { value: 1, label: 'Mon', labelKey: 'weekday_mon' },
+  { value: 2, label: 'Tue', labelKey: 'weekday_tue' },
+  { value: 3, label: 'Wed', labelKey: 'weekday_wed' },
+  { value: 4, label: 'Thu', labelKey: 'weekday_thu' },
+  { value: 5, label: 'Fri', labelKey: 'weekday_fri' },
+  { value: 6, label: 'Sat', labelKey: 'weekday_sat' },
+  { value: 0, label: 'Sun', labelKey: 'weekday_sun' },
 ];
 
 const OUTPUT_MODE_META: Record<
   RoutineOutputMode,
-  { label: string; desc: string; badgeClass: string }
+  {
+    labelKey: string;
+    descKey: string;
+    label: string;
+    desc: string;
+    badgeClass: string;
+  }
 > = {
   draft_only: {
-    label: 'Tạo bản nháp (Draft)',
-    desc: 'An toàn: tạo bài ở mục Nháp để bạn duyệt trước khi đăng.',
+    labelKey: 'ai_routines_mode_draft_only_label',
+    descKey: 'ai_routines_mode_draft_only_desc',
+    label: 'Create Drafts',
+    desc: 'Safe mode: creates posts as Drafts so you review before publishing.',
     badgeClass: 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20',
   },
   notify_only: {
-    label: 'Chỉ gửi thông báo',
-    desc: 'Chỉ tổng hợp & gửi thông báo trong Postiz, không tạo bài viết.',
+    labelKey: 'ai_routines_mode_notify_only_label',
+    descKey: 'ai_routines_mode_notify_only_desc',
+    label: 'Notify Only',
+    desc: 'Summarizes findings via in-app notification without creating posts.',
     badgeClass: 'bg-sky-500/10 text-sky-400 border-sky-500/20',
   },
   auto_schedule: {
-    label: 'Tự động lên lịch / đăng',
-    desc: 'AI tự động gọi tool tạo lịch đăng trên các kênh đã chọn.',
+    labelKey: 'ai_routines_mode_auto_schedule_label',
+    descKey: 'ai_routines_mode_auto_schedule_desc',
+    label: 'Auto Schedule / Publish',
+    desc: 'AI automatically invokes scheduling tools on selected channels.',
     badgeClass: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
   },
 };
@@ -118,23 +130,40 @@ function formatLocalDateTimeInput(iso?: string | null): string {
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function describeSchedule(r: AiRoutineItem): string {
+function describeSchedule(
+  r: AiRoutineItem,
+  t: (key: string, opts?: any) => string
+): string {
   const cfg = r.scheduleConfig || {};
   if (r.scheduleType === 'interval') {
-    return `Mỗi ${cfg.everyHours || 24} giờ`;
+    return t('ai_routines_desc_interval', {
+      defaultValue: 'Every {{hours}} hours',
+      hours: cfg.everyHours || 24,
+    });
   }
   if (r.scheduleType === 'weekly') {
     const days = (cfg.daysOfWeek || [1])
-      .map((d) => WEEKDAY_OPTIONS.find((w) => w.value === d)?.label || String(d))
+      .map((d) => {
+        const opt = WEEKDAY_OPTIONS.find((w) => w.value === d);
+        return opt ? t(opt.labelKey, opt.label) : String(d);
+      })
       .join(', ');
     const hh = String(cfg.hour ?? 9).padStart(2, '0');
     const mm = String(cfg.minute ?? 0).padStart(2, '0');
-    return `${days} lúc ${hh}:${mm} (${r.timezone})`;
+    return t('ai_routines_desc_weekly', {
+      defaultValue: '{{days}} at {{time}} ({{tz}})',
+      days,
+      time: `${hh}:${mm}`,
+      tz: r.timezone,
+    });
   }
   if (r.scheduleType === 'once') {
     return cfg.runAt
-      ? `Chạy 1 lần: ${new Date(cfg.runAt).toLocaleString('vi-VN')}`
-      : 'Chạy 1 lần';
+      ? t('ai_routines_desc_once', {
+          defaultValue: 'Run once: {{date}}',
+          date: new Date(cfg.runAt).toLocaleString(),
+        })
+      : t('ai_routines_desc_once_unscheduled', 'Run once');
   }
   return `Cron: ${r.cronExpression || '* * * * *'} (${r.timezone})`;
 }
@@ -241,9 +270,9 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
     (tpl: AiRoutineTemplate) => {
       resetForm();
       setShowForm(true);
-      setName(tpl.name);
-      setDescription(tpl.description);
-      setPrompt(tpl.prompt);
+      setName(t(`ai_routine_tpl_${tpl.key}_name`, tpl.name));
+      setDescription(t(`ai_routine_tpl_${tpl.key}_desc`, tpl.description));
+      setPrompt(t(`ai_routine_tpl_${tpl.key}_prompt`, tpl.prompt));
       setScheduleType(tpl.scheduleType);
       setOutputMode(tpl.outputMode);
       if (tpl.scheduleConfig?.daysOfWeek) {
@@ -259,7 +288,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
         setEveryHours(tpl.scheduleConfig.everyHours);
       }
     },
-    [resetForm]
+    [resetForm, t]
   );
 
   const startEdit = useCallback((r: AiRoutineItem) => {
@@ -303,7 +332,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
   const handleSave = async () => {
     if (!name.trim() || !prompt.trim()) {
-      toaster.show('Vui lòng nhập Tên routine và Prompt hướng dẫn.', 'warning');
+      toaster.show(t('ai_routines_required_fields', 'Please enter both Routine Name and AI Prompt.'), 'warning');
       return;
     }
 
@@ -317,7 +346,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
     } else if (scheduleType === 'once') {
       const parsed = Date.parse(runAtLocal);
       if (Number.isNaN(parsed)) {
-        toaster.show('Thời điểm chạy 1 lần không hợp lệ.', 'warning');
+        toaster.show(t('ai_routines_invalid_once', 'One-off execution timestamp is invalid.'), 'warning');
         return;
       }
       scheduleConfig.runAt = new Date(parsed).toISOString();
@@ -349,7 +378,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         toaster.show(
-          err?.message || 'Không thể lưu AI Routine.',
+          err?.message || t('ai_routines_save_failed', 'Could not save AI Routine.'),
           'warning'
         );
         return;
@@ -357,8 +386,11 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
       toaster.show(
         editingId
-          ? 'Đã cập nhật AI Routine!'
-          : 'Đã tạo AI Routine (ở trạng thái Tạm dừng để bạn chạy thử trước).',
+          ? t('ai_routines_updated_toast', 'Updated AI Routine!')
+          : t(
+              'ai_routines_created_toast',
+              'Created AI Routine (Paused by default so you can test first).'
+            ),
         'success'
       );
       setShowForm(false);
@@ -379,13 +411,15 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         toaster.show(
-          err?.message || 'Không thể đổi trạng thái Routine.',
+          err?.message || t('ai_routines_toggle_failed', 'Could not change Routine status.'),
           'warning'
         );
         return;
       }
       toaster.show(
-        !r.isActive ? 'Đã kích hoạt lịch chạy Temporal!' : 'Đã tạm dừng Routine.',
+        !r.isActive
+          ? t('ai_routines_enabled_toast', 'Temporal schedule enabled!')
+          : t('ai_routines_paused_toast', 'Routine paused.'),
         'success'
       );
       await mutate();
@@ -396,21 +430,25 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
   const handleDelete = async (r: AiRoutineItem) => {
     const ok = await decision.open({
-      title: t('delete_ai_routine', 'Xóa AI Routine'),
-      description: `Bạn có chắc muốn xóa "${r.name}" và hủy lịch Temporal liên kết không?`,
-      approveLabel: t('delete', 'Xóa'),
-      cancelLabel: t('cancel', 'Hủy'),
+      title: t('delete_ai_routine', 'Delete AI Routine'),
+      description: t('delete_ai_routine_confirm', {
+        defaultValue:
+          'Are you sure you want to delete "{{name}}" and remove its linked Temporal schedule?',
+        name: r.name,
+      }),
+      approveLabel: t('delete', 'Delete'),
+      cancelLabel: t('cancel', 'Cancel'),
       destructive: true,
     });
     if (!ok) return;
 
     const res = await fetch(`/ai-routines/${r.id}`, { method: 'DELETE' });
     if (res.ok) {
-      toaster.show('Đã xóa AI Routine.', 'success');
+      toaster.show(t('ai_routines_deleted_toast', 'Deleted AI Routine.'), 'success');
       if (historyRoutine?.id === r.id) setHistoryRoutine(null);
       await mutate();
     } else {
-      toaster.show('Không thể xóa AI Routine.', 'warning');
+      toaster.show(t('ai_routines_delete_failed', 'Could not delete AI Routine.'), 'warning');
     }
   };
 
@@ -439,11 +477,15 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       const res = await fetch(`/ai-routines/${r.id}/run`, { method: 'POST' });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toaster.show(err?.message || 'Không thể chạy thử Routine.', 'warning');
+        toaster.show(err?.message || t('ai_routines_run_failed', 'Could not trigger Routine dry-run.'), 'warning');
         return;
       }
       toaster.show(
-        `Đã gửi yêu cầu chạy thử "${r.name}". Mở Lịch sử để theo dõi kết quả!`,
+        t('ai_routines_run_started_toast', {
+          defaultValue:
+            'Triggered dry-run for "{{name}}". Open History to inspect progress!',
+          name: r.name,
+        }),
         'success'
       );
       setHistoryRoutine(r);
@@ -474,7 +516,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div>
           <p className="text-xs text-textColor/70">
-            Lập lịch tác vụ AI chạy nền qua Temporal (tự tìm ý tưởng, tái chế bài cũ hoặc báo cáo tuần). Mặc định tạo mới ở trạng thái <strong>Tạm dừng</strong> để bạn chạy thử an toàn.
+            {t('ai_routines_intro_text', 'Schedule background AI tasks via Temporal (research, content repurposing, or weekly summaries). New routines default to Paused so you can test safely first.')}
           </p>
         </div>
         <button
@@ -490,7 +532,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
           }}
           className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#612BD3] hover:opacity-90 text-white transition-opacity cursor-pointer"
         >
-          {showForm ? 'Đóng trình soạn' : '+ Tạo AI Routine'}
+          {showForm ? t('ai_routines_close_editor', 'Close Editor') : t('ai_routines_open_editor', '+ New AI Routine')}
         </button>
       </div>
 
@@ -498,17 +540,17 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       {templates.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 p-3 rounded-xl bg-newBgColor border border-newTableBorder">
           <span className="text-[11px] font-semibold uppercase tracking-wide text-textColor/50 me-1">
-            Mẫu nhanh:
+            {t('ai_routines_quick_templates', 'Quick Templates:')}
           </span>
           {templates.map((tpl) => (
             <button
               key={tpl.key}
               type="button"
               onClick={() => applyTemplate(tpl)}
-              title={tpl.description}
+              title={t(`ai_routine_tpl_${tpl.key}_desc`, tpl.description)}
               className="px-2.5 py-1 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer transition-colors"
             >
-              + {tpl.name}
+              + {t(`ai_routine_tpl_${tpl.key}_name`, tpl.name)}
             </button>
           ))}
         </div>
@@ -518,33 +560,33 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       {showForm && (
         <div className="p-4 rounded-xl bg-newBgColor border border-[#612BD3]/40 flex flex-col gap-3.5">
           <div className="text-sm font-semibold text-textColor">
-            {editingId ? 'Chỉnh sửa AI Routine' : 'Tạo AI Routine mới'}
+            {editingId ? t('ai_routines_edit_heading', 'Edit AI Routine') : t('ai_routines_create_heading', 'Create New AI Routine')}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-textColor/80">
-                Tên tác vụ *
+                {t('ai_routines_name_label', 'Routine Name *')}
               </label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="VD: Bản tin sáng thứ Hai"
+                placeholder={t('ai_routines_name_placeholder', 'e.g. Monday Morning Digest')}
                 className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor focus:outline-none focus:border-[#612BD3]"
               />
             </div>
 
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-textColor/80">
-                Brand Profile áp dụng
+                {t('ai_routines_brand_label', 'Target Brand Profile')}
               </label>
               <select
                 value={brandId}
                 onChange={(e) => setBrandId(e.target.value)}
                 className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor focus:outline-none focus:border-[#612BD3]"
               >
-                <option value="">Tự động (theo kênh / mặc định)</option>
+                <option value="">{t('ai_routines_brand_auto', 'Auto (by channel / default)')}</option>
                 {brands.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name} ({b.slug})
@@ -556,13 +598,13 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
           <div className="flex flex-col gap-1">
             <label className="text-xs font-medium text-textColor/80">
-              Prompt hướng dẫn cho AI *
+              {t('ai_routines_prompt_label', 'AI Instructions Prompt *')}
             </label>
             <textarea
               rows={3}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Mô tả chi tiết những gì AI cần tìm hiểu, cách viết và lưu bài..."
+              placeholder={t('ai_routines_prompt_placeholder', 'Describe what the AI should research, write, and save...')}
               className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor focus:outline-none focus:border-[#612BD3]"
             />
           </div>
@@ -571,7 +613,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-textColor/80">
-                Tần suất chạy
+                {t('ai_routines_schedule_type_label', 'Schedule Frequency')}
               </label>
               <select
                 value={scheduleType}
@@ -580,16 +622,16 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                 }
                 className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor"
               >
-                <option value="weekly">Hàng tuần (theo thứ & giờ)</option>
-                <option value="interval">Lặp theo khoảng giờ</option>
-                <option value="once">Chạy 1 lần (One-off)</option>
-                <option value="cron">Biểu thức Cron nâng cao</option>
+                <option value="weekly">{t('ai_routines_sched_weekly', 'Weekly (days & time)')}</option>
+                <option value="interval">{t('ai_routines_sched_interval', 'Interval (every N hours)')}</option>
+                <option value="once">{t('ai_routines_sched_once', 'Run Once (One-off)')}</option>
+                <option value="cron">{t('ai_routines_sched_cron', 'Advanced Cron Expression')}</option>
               </select>
             </div>
 
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-textColor/80">
-                Chế độ đầu ra
+                {t('ai_routines_output_mode_label', 'Output Mode')}
               </label>
               <select
                 value={outputMode}
@@ -598,15 +640,15 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                 }
                 className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newTableBorder text-textColor"
               >
-                <option value="draft_only">Chỉ tạo Draft (Khuyên dùng)</option>
-                <option value="notify_only">Chỉ gửi thông báo</option>
-                <option value="auto_schedule">Tự động lên lịch / đăng</option>
+                <option value="draft_only">{t('ai_routines_mode_draft_only_opt', 'Create Drafts Only (Recommended)')}</option>
+                <option value="notify_only">{t('ai_routines_mode_notify_only_opt', 'Notify Only (No Posts)')}</option>
+                <option value="auto_schedule">{t('ai_routines_mode_auto_schedule_opt', 'Auto Schedule / Publish')}</option>
               </select>
             </div>
 
             <div className="flex flex-col gap-1">
               <label className="text-xs font-medium text-textColor/80">
-                Múi giờ
+                {t('ai_routines_timezone_label', 'Timezone')}
               </label>
               <input
                 type="text"
@@ -622,7 +664,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
           {scheduleType === 'weekly' && (
             <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-xs text-textColor/70 me-1">Ngày:</span>
+                <span className="text-xs text-textColor/70 me-1">{t('ai_routines_days_label', 'Days:')}</span>
                 {WEEKDAY_OPTIONS.map((w) => (
                   <button
                     key={w.value}
@@ -635,12 +677,12 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                         : 'bg-newBgColor text-textColor/70 border-newTableBorder'
                     )}
                   >
-                    {w.label}
+                    {t(w.labelKey, w.label)}
                   </button>
                 ))}
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-xs text-textColor/70">Giờ:</span>
+                <span className="text-xs text-textColor/70">{t('ai_routines_time_label', 'Time:')}</span>
                 <input
                   type="number"
                   min={0}
@@ -664,7 +706,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
           {scheduleType === 'interval' && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
-              <span className="text-xs text-textColor/70">Chạy lặp lại mỗi</span>
+              <span className="text-xs text-textColor/70">{t('ai_routines_repeat_prefix', 'Repeat every')}</span>
               <input
                 type="number"
                 min={1}
@@ -673,13 +715,13 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                 onChange={(e) => setEveryHours(Number(e.target.value))}
                 className="w-20 px-2.5 py-1 rounded text-xs bg-newBgColor border border-newTableBorder text-textColor"
               />
-              <span className="text-xs text-textColor/70">giờ (1 - 168 giờ)</span>
+              <span className="text-xs text-textColor/70">{t('ai_routines_repeat_suffix', 'hours (1 - 168h)')}</span>
             </div>
           )}
 
           {scheduleType === 'once' && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
-              <span className="text-xs text-textColor/70">Thời điểm chạy:</span>
+              <span className="text-xs text-textColor/70">{t('ai_routines_once_at', 'Run timestamp:')}</span>
               <input
                 type="datetime-local"
                 value={runAtLocal}
@@ -691,7 +733,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
           {scheduleType === 'cron' && (
             <div className="flex items-center gap-2 p-3 rounded-lg bg-newBgColorInner border border-newTableBorder">
-              <span className="text-xs text-textColor/70">Cron (5 phần):</span>
+              <span className="text-xs text-textColor/70">{t('ai_routines_cron_label', 'Cron (5 fields):')}</span>
               <input
                 type="text"
                 value={cronExpression}
@@ -704,14 +746,14 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
           {/* Output mode helper */}
           <div className="text-[11px] text-textColor/65">
-            {OUTPUT_MODE_META[outputMode].desc}
+            {t(OUTPUT_MODE_META[outputMode].descKey, OUTPUT_MODE_META[outputMode].desc)}
           </div>
 
           {/* Target integrations */}
           {integrations.length > 0 && (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-medium text-textColor/80">
-                Kênh áp dụng (bỏ trống = AI dùng tất cả kênh đang kết nối):
+                {t('ai_routines_channels_label', 'Target channels (leave empty to let AI inspect all connected channels):')}
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {integrations.map((ch) => {
@@ -745,7 +787,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
               }}
               className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer"
             >
-              Hủy
+              {t('cancel', 'Cancel')}
             </button>
             <button
               type="button"
@@ -754,10 +796,10 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
               className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#612BD3] hover:opacity-90 text-white cursor-pointer disabled:opacity-50"
             >
               {isSaving
-                ? 'Đang lưu...'
+                ? t('saving', 'Saving...')
                 : editingId
-                ? 'Lưu thay đổi'
-                : 'Tạo Routine'}
+                ? t('ai_routines_save_edit', 'Save Changes')
+                : t('ai_routines_create_btn', 'Create Routine')}
             </button>
           </div>
         </div>
@@ -766,11 +808,11 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
       {/* List of Routines */}
       {isLoading ? (
         <div className="text-xs text-textColor/60 py-6 text-center">
-          Đang tải danh sách AI Routines...
+          {t('ai_routines_loading', 'Loading AI Routines...')}
         </div>
       ) : routines.length === 0 ? (
         <div className="p-6 rounded-xl border border-dashed border-newTableBorder text-center text-xs text-textColor/60">
-          Chưa có AI Routine nào. Hãy chọn 1 mẫu nhanh ở trên hoặc nhấn <strong>+ Tạo AI Routine</strong> để bắt đầu.
+          {t('ai_routines_empty', 'No AI Routines yet. Pick a quick template above or click + New AI Routine to start.')}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -795,7 +837,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                             : 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20'
                         )}
                       >
-                        {r.isActive ? 'Đang bật (Temporal)' : 'Tạm dừng'}
+                        {r.isActive ? t('ai_routines_status_active', 'Active (Temporal)') : t('ai_routines_status_paused', 'Paused')}
                       </span>
                       <span
                         className={clsx(
@@ -803,7 +845,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                           modeInfo.badgeClass
                         )}
                       >
-                        {modeInfo.label}
+                        {t(modeInfo.labelKey, modeInfo.label)}
                       </span>
                       {r.brand && (
                         <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-300 border border-purple-500/20">
@@ -812,10 +854,10 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                       )}
                     </div>
                     <div className="text-xs text-textColor/65">
-                      {describeSchedule(r)}
+                      {describeSchedule(r, t)}
                       {r.lastRunAt && (
                         <span className="ms-2">
-                          · Lần chạy cuối: {new Date(r.lastRunAt).toLocaleString('vi-VN')} (
+                          {t('ai_routines_last_run', '· Last run:')} {new Date(r.lastRunAt).toLocaleString()} (
                           {r.lastStatus || 'unknown'})
                         </span>
                       )}
@@ -834,7 +876,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                           : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
                       )}
                     >
-                      {r.isActive ? 'Tạm dừng' : 'Bật lịch'}
+                      {r.isActive ? t('ai_routines_pause_btn', 'Pause') : t('ai_routines_enable_btn', 'Enable')}
                     </button>
                     <button
                       type="button"
@@ -842,28 +884,28 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                       onClick={() => handleRunNow(r)}
                       className="px-2.5 py-1 rounded-lg text-xs font-medium bg-[#612BD3]/15 hover:bg-[#612BD3]/25 text-purple-300 border border-[#612BD3]/30 cursor-pointer disabled:opacity-50"
                     >
-                      {runningId === r.id ? 'Đang gửi...' : 'Chạy thử ngay'}
+                      {runningId === r.id ? t('ai_routines_sending_btn', 'Starting...') : t('ai_routines_run_now_btn', 'Run Now')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleOpenHistory(r)}
                       className="px-2.5 py-1 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer"
                     >
-                      Lịch sử
+                      {t('ai_routines_history_btn', 'History')}
                     </button>
                     <button
                       type="button"
                       onClick={() => startEdit(r)}
                       className="px-2.5 py-1 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newTableBorder text-textColor cursor-pointer"
                     >
-                      Sửa
+                      {t('edit', 'Edit')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(r)}
                       className="px-2.5 py-1 rounded-lg text-xs font-medium bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 cursor-pointer"
                     >
-                      Xóa
+                      {t('delete', 'Delete')}
                     </button>
                   </div>
                 </div>
@@ -876,7 +918,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
                 {r.lastError && r.lastStatus === 'failed' && (
                   <div className="text-[11px] text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-2.5 py-1.5">
-                    Lỗi gần nhất: {r.lastError}
+                    {t('ai_routines_last_error', 'Latest error:')} {r.lastError}
                   </div>
                 )}
               </div>
@@ -891,10 +933,10 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
           <div className="flex items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-semibold text-textColor">
-                Lịch sử chạy: {historyRoutine.name}
+                {t('ai_routines_history_title', { defaultValue: 'Run History: {{name}}', name: historyRoutine.name })}
               </h4>
               <p className="text-[11px] text-textColor/60">
-                Hiển thị tối đa 30 lượt gần nhất và các bài viết được tạo.
+                {t('ai_routines_history_subtitle', 'Showing up to 30 most recent runs and created posts.')}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -903,23 +945,23 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                 onClick={() => loadRuns(historyRoutine.id)}
                 className="px-2.5 py-1 rounded text-xs bg-btnSimple hover:bg-boxHover border border-newTableBorder cursor-pointer"
               >
-                Làm mới
+                {t('ai_routines_refresh', 'Refresh')}
               </button>
               <button
                 type="button"
                 onClick={() => setHistoryRoutine(null)}
                 className="px-2.5 py-1 rounded text-xs bg-btnSimple hover:bg-boxHover border border-newTableBorder cursor-pointer"
               >
-                Đóng
+                {t('ai_routines_close', 'Close')}
               </button>
             </div>
           </div>
 
           {loadingRuns ? (
-            <div className="text-xs text-textColor/60 py-3">Đang tải lịch sử...</div>
+            <div className="text-xs text-textColor/60 py-3">{t('ai_routines_history_loading', 'Loading history...')}</div>
           ) : runs.length === 0 ? (
             <div className="text-xs text-textColor/60 py-3">
-              Chưa có lượt chạy nào. Nhấn <strong>Chạy thử ngay</strong> để kiểm tra!
+              {t('ai_routines_history_empty', 'No runs recorded yet. Click Run Now to test this routine.')}
             </div>
           ) : (
             <div className="flex flex-col gap-2 max-h-[320px] overflow-y-auto pr-1">
@@ -945,11 +987,11 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                         {run.status}
                       </span>
                       <span className="text-textColor/60">
-                        ({run.triggeredBy === 'manual' ? 'Chạy thử' : 'Định kỳ'})
+                        ({run.triggeredBy === 'manual' ? t('ai_routines_trigger_manual', 'Manual Run') : t('ai_routines_trigger_schedule', 'Scheduled')})
                       </span>
                     </div>
                     <span className="text-textColor/60">
-                      {new Date(run.startedAt).toLocaleString('vi-VN')}
+                      {new Date(run.startedAt).toLocaleString()}
                     </span>
                   </div>
 
@@ -961,7 +1003,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
 
                   {run.errorMessage && (
                     <div className="text-red-400 whitespace-pre-wrap">
-                      Lỗi: {run.errorMessage}
+                      {t('ai_routines_error_prefix', 'Error:')} {run.errorMessage}
                     </div>
                   )}
 
@@ -976,7 +1018,7 @@ export const AiRoutinesManager: FC<{ compact?: boolean }> = ({
                             rel="noopener noreferrer"
                             className="px-2 py-0.5 rounded bg-[#612BD3]/15 text-purple-300 border border-[#612BD3]/30 hover:underline text-[11px]"
                           >
-                            Xem bài ({item.state || 'DRAFT'})
+                            {t('ai_routines_view_post', { defaultValue: 'View post ({{state}})', state: item.state || 'DRAFT' })}
                           </a>
                         ))}
                       </div>
@@ -1027,7 +1069,7 @@ export const AiRoutinesSettingsCard: FC = () => {
           <div>
             <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
               <span>
-                {t('ai_routines_title', 'AI Routines (Lập lịch tác vụ AI)')}
+                {t('ai_routines_title', 'AI Routines (Scheduled AI Tasks)')}
               </span>
               <span
                 className={clsx(
@@ -1038,14 +1080,21 @@ export const AiRoutinesSettingsCard: FC = () => {
                 )}
               >
                 {activeCount > 0
-                  ? `${activeCount} lịch đang chạy`
-                  : `${routines.length} tác vụ (${activeCount} đang bật)`}
+                  ? t('ai_routines_active_badge', {
+                      defaultValue: '{{count}} schedule(s) active',
+                      count: activeCount,
+                    })
+                  : t('ai_routines_count_badge', {
+                      defaultValue: '{{total}} task(s) ({{active}} active)',
+                      total: routines.length,
+                      active: activeCount,
+                    })}
               </span>
             </div>
             <div className="text-[13px] text-customColor18 mt-[2px]">
               {t(
                 'ai_routines_subtitle',
-                'Hẹn giờ cho AI chạy nền qua Temporal (hàng tuần, theo giờ hoặc 1 lần) để tự soạn bản nháp hoặc tổng hợp báo cáo.'
+                'Schedule background AI tasks via Temporal (weekly, hourly interval, or one-off) to draft posts or summarize reports.'
               )}
             </div>
           </div>
@@ -1056,17 +1105,40 @@ export const AiRoutinesSettingsCard: FC = () => {
       <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
         <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed grid grid-cols-1 md:grid-cols-3 gap-2">
           <div>
-            <span className="font-[600] text-textColor">Chế độ đầu ra: </span>
-            <code className="font-mono text-indigo-400">draft_only</code> ép mọi bài thành Nháp;{' '}
-            <code className="font-mono text-sky-400">notify_only</code> chỉ gửi báo cáo, cấm tạo/xóa bài.
+            <span className="font-[600] text-textColor">
+              {t('ai_routines_note_output_title', 'Output Modes: ')}
+            </span>
+            <code className="font-mono text-indigo-400">draft_only</code>
+            {t('ai_routines_note_output_suffix', ' forces Draft posts;')}{' '}
+            <code className="font-mono text-sky-400">notify_only</code>
+            {t(
+              'ai_routines_note_output_notify',
+              ' sends reports only without creating or deleting posts.'
+            )}
           </div>
           <div>
-            <span className="font-[600] text-textColor">Chống chạy chồng chéo: </span>
-            Temporal dùng <code className="font-mono">OverlapPolicy.SKIP</code> nên lượt mới sẽ tự bỏ qua nếu lượt cũ chưa xong.
+            <span className="font-[600] text-textColor">
+              {t('ai_routines_note_overlap_title', 'Overlap Protection: ')}
+            </span>
+            {t('ai_routines_note_overlap_prefix', 'Temporal enforces ')}
+            <code className="font-mono">OverlapPolicy.SKIP</code>
+            {t(
+              'ai_routines_note_overlap_suffix',
+              ' so overlapping triggers skip cleanly if a run is in progress.'
+            )}
           </div>
           <div>
-            <span className="font-[600] text-textColor">Quy trình khuyến nghị: </span>
-            Mọi Routine mới hoặc vừa Import mặc định <strong>Tạm dừng</strong>; hãy bấm <strong>Chạy thử ngay</strong> trước khi bật lịch.
+            <span className="font-[600] text-textColor">
+              {t('ai_routines_note_safe_title', 'Recommended Flow: ')}
+            </span>
+            {t('ai_routines_note_safe_prefix', 'New or imported routines start ')}
+            <strong>{t('ai_routines_note_safe_paused', 'Paused')}</strong>
+            {t('ai_routines_note_safe_mid', '; click ')}
+            <strong>{t('ai_routines_note_safe_run', 'Run Now')}</strong>
+            {t(
+              'ai_routines_note_safe_end',
+              ' to verify output before enabling the schedule.'
+            )}
           </div>
         </div>
 
@@ -1105,10 +1177,10 @@ export const AiRoutinesModal: FC<{
             </div>
             <div>
               <h3 className="font-semibold text-base text-textColor">
-                {t('ai_routines_title', 'AI Routines (Tác vụ AI tự động)')}
+                {t('ai_routines_title', 'AI Routines (Scheduled AI Tasks)')}
               </h3>
               <p className="text-xs text-textColor/60">
-                Quản lý lịch chạy nền AI, chạy thử nghiệm và xem nhật ký thực thi.
+                {t('ai_routines_modal_desc', 'Manage scheduled AI tasks, run manual dry-runs, and inspect execution logs.')}
               </p>
             </div>
           </div>

@@ -5,6 +5,7 @@ import useSWR, { useSWRConfig } from 'swr';
 import copy from 'copy-to-clipboard';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useToaster } from '@gitroom/react/toaster/toaster';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 export interface IntakeConfigResponse {
   isAdmin: boolean;
@@ -25,6 +26,7 @@ export interface IntakeConfigResponse {
 export const IntakeSettingsCard: FC = () => {
   const fetch = useFetch();
   const toaster = useToaster();
+  const t = useT();
 
   const { data, mutate, isLoading } = useSWR<IntakeConfigResponse>(
     '/intake/config',
@@ -65,14 +67,20 @@ export const IntakeSettingsCard: FC = () => {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toaster.show(err?.message || 'Không thể lưu cấu hình Telegram.', 'warning');
+        toaster.show(
+          err?.message || t('tg_save_failed', 'Could not save Telegram configuration.'),
+          'warning'
+        );
         return;
       }
       const next = await res.json();
       await mutate(next, false);
       setTgToken('');
       setTgSecret('');
-      toaster.show('Đã lưu cấu hình Telegram Bot Intake!', 'success');
+      toaster.show(
+        t('tg_saved_toast', 'Saved Telegram Bot Intake configuration!'),
+        'success'
+      );
     } finally {
       setIsSaving(false);
     }
@@ -87,12 +95,16 @@ export const IntakeSettingsCard: FC = () => {
       const json = await res.json().catch(() => ({}));
       if (json?.ok) {
         toaster.show(
-          `Đã đăng ký Webhook với Telegram (${json.webhookUrl})!`,
+          t('tg_register_success', {
+            defaultValue: 'Registered Webhook with Telegram ({{url}})!',
+            url: json.webhookUrl,
+          }),
           'success'
         );
       } else {
         toaster.show(
-          json?.description || 'Không thể đăng ký Webhook Telegram.',
+          json?.description ||
+            t('tg_register_failed', 'Could not register Telegram Webhook.'),
           'warning'
         );
       }
@@ -123,21 +135,24 @@ export const IntakeSettingsCard: FC = () => {
           </div>
           <div>
             <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
-              <span>Gửi tin nhanh từ Telegram (Intake Webhook)</span>
+              <span>{t('tg_intake_title', 'Telegram Quick Intake (Webhook)')}</span>
               {data?.telegram?.isConfigured ? (
                 <span className="inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
                   <span className="w-[6px] h-[6px] rounded-full bg-emerald-500 inline-block" />
-                  Đã kết nối
+                  {t('tg_intake_connected', 'Connected')}
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-[5px] px-[8px] py-[2px] rounded-full text-[11px] font-medium bg-btnSimple text-customColor18 border border-newBorder">
                   <span className="w-[6px] h-[6px] rounded-full bg-customColor18 inline-block" />
-                  Chưa cấu hình
+                  {t('not_configured', 'Not configured')}
                 </span>
               )}
             </div>
             <div className="text-[13px] text-customColor18 mt-[2px]">
-              Nhận link, ghi chú hoặc ảnh từ điện thoại qua Telegram; AI tự gom nhóm tin gửi liên tiếp, tải ảnh vào Media Library và tạo Draft kèm link xem trước.
+              {t(
+                'tg_intake_desc',
+                'Send links, notes, or images from mobile via Telegram; AI coalesces consecutive messages (Redis debounce), uploads media, and creates a Draft with preview link.'
+              )}
             </div>
           </div>
         </div>
@@ -149,35 +164,62 @@ export const IntakeSettingsCard: FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed">
             <div className="font-[600] text-textColor mb-1">
-              Quy trình 4 bước thiết lập nhanh:
+              {t('tg_setup_steps_title', '4-Step Quick Setup:')}
             </div>
             <ol className="list-decimal list-inside space-y-0.5">
-              <li>Tạo bot trên <code className="font-mono">@BotFather</code> và dán Bot Token.</li>
-              <li>Lấy Chat ID cá nhân/nhóm qua <code className="font-mono">@userinfobot</code>.</li>
-              <li>Điền Webhook Secret Token và nhấn <strong>Lưu Telegram Intake</strong>.</li>
-              <li>Nhấn <strong>Đăng ký Webhook với Telegram</strong> để hoàn tất.</li>
+              <li>
+                {t('tg_setup_step_1_pre', 'Create a bot via ')}{' '}
+                <code className="font-mono">@BotFather</code>
+                {t('tg_setup_step_1_post', ' and paste Bot Token.')}
+              </li>
+              <li>
+                {t('tg_setup_step_2_pre', 'Get personal/group Chat ID via ')}{' '}
+                <code className="font-mono">@userinfobot</code>.
+              </li>
+              <li>
+                {t(
+                  'tg_setup_step_3',
+                  'Enter Webhook Secret Token and click Save Telegram Intake.'
+                )}
+              </li>
+              <li>
+                {t(
+                  'tg_setup_step_4',
+                  'Click Register Telegram Webhook to complete.'
+                )}
+              </li>
             </ol>
           </div>
           <div className="rounded-[8px] border border-amber-500/30 bg-amber-500/5 px-[14px] py-[10px] text-[12px] text-customColor18 leading-relaxed">
             <div className="font-[600] text-amber-500 mb-1">
-              Bảo mật bắt buộc (Fail-closed):
+              {t('tg_security_title', 'Mandatory Security (Fail-closed):')}
             </div>
             <p>
-              Hệ thống từ chối <strong>100% yêu cầu (HTTP 403)</strong> nếu trường{' '}
-              <strong>Allowed Chat IDs</strong> bị bỏ trống hoặc tin nhắn đến từ ID lạ. Token bot và Secret được mã hóa AES-256 trước khi lưu vào Database.
+              {t('tg_security_body_pre', 'System rejects ')}
+              <strong>
+                {t('tg_security_body_strong1', '100% of requests (HTTP 403)')}
+              </strong>
+              {t('tg_security_body_mid', ' if ')}
+              <strong>Allowed Chat IDs</strong>
+              {t(
+                'tg_security_body_post',
+                ' is empty or messages come from unlisted IDs. Bot Token and Secret are AES-256 encrypted before saving.'
+              )}
             </p>
           </div>
         </div>
 
         {isLoading ? (
           <div className="text-xs text-textColor/60 py-2">
-            Đang tải cấu hình Telegram...
+            {t('tg_loading', 'Loading Telegram settings...')}
           </div>
         ) : (
           <div className="flex flex-col gap-3">
             <div className="p-3 rounded-[8px] bg-newBgColorInner border border-newBorder flex items-center justify-between gap-2 flex-wrap">
               <div className="text-xs flex items-center gap-2 flex-wrap">
-                <span className="text-customColor18 font-medium">Webhook URL:</span>
+                <span className="text-customColor18 font-medium">
+                  {t('tg_webhook_url_label', 'Webhook URL:')}
+                </span>
                 <code className="font-mono text-textColor break-all">
                   {data?.telegram?.webhookUrl}
                 </code>
@@ -187,19 +229,22 @@ export const IntakeSettingsCard: FC = () => {
                 onClick={() => {
                   if (data?.telegram?.webhookUrl) {
                     copy(data.telegram.webhookUrl);
-                    toaster.show('Đã sao chép Telegram Webhook URL!', 'success');
+                    toaster.show(
+                      t('tg_webhook_copied', 'Copied Telegram Webhook URL!'),
+                      'success'
+                    );
                   }
                 }}
                 className="px-2.5 py-1 rounded bg-btnSimple hover:bg-boxHover border border-newBorder text-xs cursor-pointer"
               >
-                Sao chép URL
+                {t('copy_url', 'Copy URL')}
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-textColor/80">
-                  Bot Token (@BotFather)
+                  {t('tg_bot_token_label', 'Bot Token (@BotFather)')}
                 </label>
                 <input
                   type="password"
@@ -215,7 +260,10 @@ export const IntakeSettingsCard: FC = () => {
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-textColor/80">
-                  Webhook Secret Token (Khuyên dùng)
+                  {t(
+                    'tg_webhook_secret_label',
+                    'Webhook Secret Token (Recommended)'
+                  )}
                 </label>
                 <input
                   type="password"
@@ -223,7 +271,10 @@ export const IntakeSettingsCard: FC = () => {
                   onChange={(e) => setTgSecret(e.target.value)}
                   placeholder={
                     data?.telegram?.maskedWebhookSecret ||
-                    'Chuỗi bí mật (Header X-Telegram-Bot-Api-Secret-Token)'
+                    t(
+                      'tg_webhook_secret_placeholder',
+                      'Random secret (Header X-Telegram-Bot-Api-Secret-Token)'
+                    )
                   }
                   disabled={!data?.isAdmin}
                   className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColorInner border border-newBorder text-textColor"
@@ -232,24 +283,36 @@ export const IntakeSettingsCard: FC = () => {
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-textColor/80">
-                  Allowed Chat IDs (Ngăn cách bằng dấu phẩy)
+                  {t(
+                    'tg_allowed_ids_label',
+                    'Allowed Chat IDs (Comma-separated)'
+                  )}
                 </label>
                 <input
                   type="text"
                   value={tgAllowedIds}
                   onChange={(e) => setTgAllowedIds(e.target.value)}
-                  placeholder="VD: 123456789, -100987654321"
+                  placeholder={t(
+                    'tg_allowed_ids_placeholder',
+                    'e.g. 123456789, -100987654321'
+                  )}
                   disabled={!data?.isAdmin}
                   className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColorInner border border-newBorder text-textColor"
                 />
                 <span className="text-[11px] text-customColor18">
-                  Chỉ các tài khoản/nhóm trong danh sách này mới có thể gửi lệnh tạo bài.
+                  {t(
+                    'tg_allowed_ids_hint',
+                    'Only accounts or groups listed here can trigger intake drafts.'
+                  )}
                 </span>
               </div>
 
               <div className="flex flex-col gap-1">
                 <label className="text-xs font-medium text-textColor/80">
-                  Cửa sổ gom tin (Debounce, 1–30 giây)
+                  {t(
+                    'tg_debounce_label',
+                    'Coalesce Window (Debounce, 1–30 seconds)'
+                  )}
                 </label>
                 <input
                   type="number"
@@ -261,7 +324,11 @@ export const IntakeSettingsCard: FC = () => {
                   className="px-3 py-2 rounded-lg text-xs bg-newBgColorInner border border-newBorder text-textColor"
                 />
                 <span className="text-[11px] text-customColor18">
-                  Đợi thêm {tgDebounce}s sau tin cuối để gộp chữ + nhiều ảnh thành 1 bài hoàn chỉnh.
+                  {t('tg_debounce_hint', {
+                    defaultValue:
+                      'Waits {{seconds}}s after the last message to combine text + multiple images into 1 cohesive draft.',
+                    seconds: tgDebounce,
+                  })}
                 </span>
               </div>
             </div>
@@ -275,8 +342,8 @@ export const IntakeSettingsCard: FC = () => {
                   className="px-3.5 py-2 rounded-lg text-xs font-medium bg-btnSimple hover:bg-boxHover border border-newBorder text-textColor cursor-pointer disabled:opacity-50"
                 >
                   {isRegistering
-                    ? 'Đang đăng ký...'
-                    : 'Đăng ký Webhook với Telegram'}
+                    ? t('tg_registering', 'Registering...')
+                    : t('tg_register_webhook', 'Register Telegram Webhook')}
                 </button>
                 <button
                   type="button"
@@ -284,12 +351,17 @@ export const IntakeSettingsCard: FC = () => {
                   onClick={handleSaveTelegram}
                   className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#612BD3] hover:bg-[#5520CB] text-white cursor-pointer disabled:opacity-50"
                 >
-                  {isSaving ? 'Đang lưu...' : 'Lưu Telegram Intake'}
+                  {isSaving
+                    ? t('saving', 'Saving...')
+                    : t('tg_save_btn', 'Save Telegram Intake')}
                 </button>
               </div>
             ) : (
               <div className="text-xs text-amber-500">
-                Chỉ Admin / SuperAdmin mới có quyền chỉnh sửa cấu hình Telegram Intake.
+                {t(
+                  'tg_admin_only',
+                  'Only Admin / SuperAdmin can modify Telegram Intake settings.'
+                )}
               </div>
             )}
           </div>
@@ -302,6 +374,7 @@ export const IntakeSettingsCard: FC = () => {
 export const AiProfilePortabilityCard: FC = () => {
   const fetch = useFetch();
   const toaster = useToaster();
+  const t = useT();
   const { mutate } = useSWRConfig();
   const fileRef = useRef<HTMLInputElement | null>(null);
 
@@ -321,7 +394,10 @@ export const AiProfilePortabilityCard: FC = () => {
       setIsExporting(true);
       const res = await fetch('/brand-memory/export-profile');
       if (!res.ok) {
-        toaster.show('Không thể xuất hồ sơ AI.', 'warning');
+        toaster.show(
+          t('profile_export_failed', 'Could not export AI profile.'),
+          'warning'
+        );
         return;
       }
       const data = await res.json();
@@ -337,9 +413,13 @@ export const AiProfilePortabilityCard: FC = () => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       toaster.show(
-        `Đã xuất hồ sơ (${data.stats?.brands || 0} Brand, ${
-          data.stats?.topics || 0
-        } chủ đề, ${data.stats?.routines || 0} Routine — KHÔNG chứa API key/secret)!`,
+        t('profile_export_success', {
+          defaultValue:
+            'Exported profile ({{brands}} Brand(s), {{topics}} topic(s), {{routines}} Routine(s) — ZERO keys/secrets)!',
+          brands: data.stats?.brands || 0,
+          topics: data.stats?.topics || 0,
+          routines: data.stats?.routines || 0,
+        }),
         'success'
       );
     } finally {
@@ -360,7 +440,10 @@ export const AiProfilePortabilityCard: FC = () => {
 
   const handleImport = async () => {
     if (!markdownInput.trim()) {
-      toaster.show('Vui lòng chọn file .md hoặc dán nội dung hồ sơ vào.', 'warning');
+      toaster.show(
+        t('profile_import_empty', 'Please choose a .md file or paste profile contents.'),
+        'warning'
+      );
       return;
     }
     try {
@@ -371,14 +454,24 @@ export const AiProfilePortabilityCard: FC = () => {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        toaster.show(err?.message || 'Lỗi khi nhập hồ sơ AI.', 'warning');
+        toaster.show(
+          err?.message || t('profile_import_failed', 'Error importing AI profile.'),
+          'warning'
+        );
         return;
       }
       const result = await res.json();
       setLastResult(result);
       await Promise.all([mutate('/brand-memory'), mutate('/ai-routines')]);
       toaster.show(
-        `Đã nhập: +${result.brandsCreated} Brand mới, cập nhật ${result.brandsUpdated} Brand, ${result.topicsSaved} chủ đề, ${result.routinesImported} Routine (tạm dừng mặc định).`,
+        t('profile_import_success', {
+          defaultValue:
+            'Imported: +{{brandsCreated}} new Brand(s), {{brandsUpdated}} updated, {{topicsSaved}} topic(s), {{routinesImported}} Routine(s) (Paused).',
+          brandsCreated: result.brandsCreated,
+          brandsUpdated: result.brandsUpdated,
+          topicsSaved: result.topicsSaved,
+          routinesImported: result.routinesImported,
+        }),
         'success'
       );
     } finally {
@@ -408,13 +501,18 @@ export const AiProfilePortabilityCard: FC = () => {
           </div>
           <div>
             <div className="text-[15px] font-[600] flex items-center gap-[8px] flex-wrap">
-              <span>Sao lưu &amp; Chia sẻ Hồ sơ AI (.md)</span>
+              <span>
+                {t('profile_portability_title', 'Backup & Share AI Profile (.md)')}
+              </span>
               <span className="inline-flex items-center gap-[4px] px-[8px] py-[2px] rounded-full text-[11px] font-medium bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-                Không xuất Secrets
+                {t('profile_no_secrets_badge', 'Zero Secrets Exported')}
               </span>
             </div>
             <div className="text-[13px] text-customColor18 mt-[2px]">
-              Xuất hoặc nhập cấu hình Brand Memory và AI Routines sang workspace khác dưới dạng tệp Markdown (YAML frontmatter) dùng lại ngay.
+              {t(
+                'profile_portability_desc',
+                'Export or import Brand Memory and AI Routines across workspaces as a portable Markdown file (YAML frontmatter).'
+              )}
             </div>
           </div>
         </div>
@@ -425,7 +523,9 @@ export const AiProfilePortabilityCard: FC = () => {
           onClick={handleExport}
           className="px-4 py-2 rounded-[8px] text-xs font-semibold bg-[#612BD3] hover:bg-[#5520CB] text-white cursor-pointer disabled:opacity-50 shrink-0"
         >
-          {isExporting ? 'Đang xuất...' : 'Xuất hồ sơ AI (.md)'}
+          {isExporting
+            ? t('profile_exporting', 'Exporting...')
+            : t('profile_export_btn', 'Export AI Profile (.md)')}
         </button>
       </div>
 
@@ -433,19 +533,34 @@ export const AiProfilePortabilityCard: FC = () => {
       <div className="p-[20px] mobile:p-[14px] flex flex-col gap-[16px]">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-[12px]">
           <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-customColor18 leading-relaxed">
-            <span className="font-[600] text-textColor">Dữ liệu được đóng gói: </span>
-            Tên model, chế độ duyệt (`approvalMode`), toàn bộ Brand Profiles &amp; Topics, và kịch bản AI Routines.
+            <span className="font-[600] text-textColor">
+              {t('profile_export_data_title', 'Included in Export: ')}
+            </span>
+            {t(
+              'profile_export_data_body',
+              'Model name, approvalMode preference, all Brand Profiles & Topics, and AI Routine definitions.'
+            )}
           </div>
           <div className="rounded-[8px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-customColor18 leading-relaxed">
-            <span className="font-[600] text-textColor">An toàn khi Import: </span>
-            Giới hạn 512 KB, tự ẩn mọi API key/token thành <code className="font-mono">«redacted»</code>, và ép mọi Routine về <strong>Tạm dừng</strong>.
+            <span className="font-[600] text-textColor">
+              {t('profile_import_safety_title', 'Import Safeguards: ')}
+            </span>
+            {t(
+              'profile_import_safety_body_pre',
+              '512 KB cap, auto-redacts keys/tokens into '
+            )}
+            <code className="font-mono">«redacted»</code>
+            {t(
+              'profile_import_safety_body_post',
+              ', and forces every imported Routine to Paused.'
+            )}
           </div>
         </div>
 
         <div className="flex flex-col gap-2.5 p-3.5 rounded-[10px] bg-newBgColorInner border border-newBorder">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <span className="text-xs font-semibold text-textColor">
-              Nhập hồ sơ từ file `.md`:
+              {t('profile_import_label', 'Import profile from .md:')}
             </span>
             <div>
               <input
@@ -460,7 +575,7 @@ export const AiProfilePortabilityCard: FC = () => {
                 onClick={() => fileRef.current?.click()}
                 className="px-3 py-1 rounded-lg text-xs bg-btnSimple hover:bg-boxHover border border-newBorder cursor-pointer"
               >
-                Chọn file .md từ máy
+                {t('profile_choose_file', 'Choose .md file')}
               </button>
             </div>
           </div>
@@ -469,21 +584,31 @@ export const AiProfilePortabilityCard: FC = () => {
             rows={4}
             value={markdownInput}
             onChange={(e) => setMarkdownInput(e.target.value)}
-            placeholder="Hoặc dán nội dung file postiz-ai-profile.md (bắt đầu bằng --- ... ---) tại đây..."
+            placeholder={t(
+              'profile_textarea_placeholder',
+              'Or paste contents of postiz-ai-profile.md (starting with --- ... ---) here...'
+            )}
             className="px-3 py-2 rounded-lg text-xs font-mono bg-newBgColor border border-newBorder text-textColor"
           />
 
           <div className="flex items-center justify-between gap-2 flex-wrap">
             {lastResult ? (
               <span className="text-xs text-emerald-400">
-                Kết quả: +{lastResult.brandsCreated} Brand mới ·{' '}
-                {lastResult.brandsUpdated} Brand cập nhật ·{' '}
-                {lastResult.topicsSaved} chủ đề · +{lastResult.routinesImported}{' '}
-                Routine (Tạm dừng)
+                {t('profile_import_result_summary', {
+                  defaultValue:
+                    'Result: +{{brandsCreated}} new Brand(s) · {{brandsUpdated}} updated Brand(s) · {{topicsSaved}} topic(s) · +{{routinesImported}} Routine(s) (Paused)',
+                  brandsCreated: lastResult.brandsCreated,
+                  brandsUpdated: lastResult.brandsUpdated,
+                  topicsSaved: lastResult.topicsSaved,
+                  routinesImported: lastResult.routinesImported,
+                })}
               </span>
             ) : (
               <span className="text-[11px] text-customColor18">
-                Trùng tên Routine sẽ tự bỏ qua; bạn cần gán lại kênh và bật lịch sau khi nhập.
+                {t(
+                  'profile_import_note',
+                  'Duplicate routine names are skipped; bind channels and enable schedules after importing.'
+                )}
               </span>
             )}
             <button
@@ -492,7 +617,9 @@ export const AiProfilePortabilityCard: FC = () => {
               onClick={handleImport}
               className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer disabled:opacity-50"
             >
-              {isImporting ? 'Đang nhập...' : 'Nhập Hồ sơ vào Workspace'}
+              {isImporting
+                ? t('profile_importing', 'Importing...')
+                : t('profile_import_btn', 'Import Profile into Workspace')}
             </button>
           </div>
         </div>
