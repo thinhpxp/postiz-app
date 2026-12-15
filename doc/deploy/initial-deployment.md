@@ -100,6 +100,8 @@ BROWSERLESS_TOKEN=<THAY_BANG_TOKEN_BROWSERLESS>
 BROWSERLESS_WS_URL=ws://browserless:3000?token=<THAY_BANG_TOKEN_BROWSERLESS>
 
 # === Social Media OAuth Keys (điền theo nhu cầu) ===
+# === Hệ thống đã nâng cấp để admin khai báo các thông tin bên dưới trên UI
+# === Cho nên có thể bỏ qua các thông số bên dưới.
 X_URL=
 X_API_KEY=
 X_API_SECRET=

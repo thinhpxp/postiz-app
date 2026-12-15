@@ -151,3 +151,4 @@ sudo systemctl status nginx cloudflared --no-pager
 # 4. Dung lượng ổ đĩa (đặc biệt /uploads)
 df -h /opt/postiz/uploads
 ```
+

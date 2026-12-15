@@ -66,3 +66,4 @@ flowchart LR
 - **Cấu hình Nginx Host:** `/etc/nginx/conf.d/postiz.conf`
 - **Cấu hình Temporal Dynamic:** `/opt/postiz/dynamicconfig/development-sql.yaml`
 - **Mã nguồn trong container `postiz`:** `/app`
+

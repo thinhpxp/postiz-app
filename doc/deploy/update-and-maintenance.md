@@ -133,3 +133,4 @@ tar -czf /opt/backups/postiz/uploads-$(date +%F).tar.gz -C /opt/postiz uploads .
 cat /opt/backups/postiz/postiz-db-YYYY-MM-DD.dump | \
   docker exec -i postiz-postgres pg_restore -U postiz-user -d postiz-db-local --clean --if-exists
 ```
+
